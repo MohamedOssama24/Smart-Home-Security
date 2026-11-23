@@ -7,7 +7,8 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/angular-dashboard/ ./
 RUN npx ng build --configuration production
 
-FROM nginx:1.28-alpine
+# 1.30.7: fixes CVE-2026-123633 and CVE-2026-123007 (HTTP/2 RCE); do not go below it (ADR-087)
+FROM nginx:1.30.7-alpine
 # openssl: only used to create a self-signed certificate in development (SHSC_TLS_SELF_SIGNED=true)
 RUN apk add --no-cache openssl
 COPY infrastructure/nginx/conf.d/ /etc/nginx/conf.d/

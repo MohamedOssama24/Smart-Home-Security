@@ -58,7 +58,7 @@ Versioni fissate in Milestone 2 (verificate su Maven Central / npm / go.dev il 1
 | TypeScript / Vitest | 6.0 / 5.x | `package.json` |
 | Transloco | 8.4.0 | `package.json` |
 | Go | 1.27 | `go.mod`, `golang:1.27-alpine`, CI |
-| Nginx | 1.28 (`nginx:1.28-alpine`) | Dockerfile |
+| Nginx | 1.30.7 (`nginx:1.30.7-alpine`, minimo per ADR-087) | Dockerfile |
 | Mailpit (solo dev) | v1.33.1 | `docker-compose.yml` |
 | Flutter | stable — fissata in M14 | — |
 
@@ -742,3 +742,14 @@ Con il disegno da codice, il test snapshot verifica testo e layout senza un moto
 - Il syslog UDP non è autenticato.
 - Le modifiche alla configurazione Sophos richiedono il riavvio dell'agent; la tabella è in memoria e si svuota al riavvio.
 - Verificato solo con dati MOCK: nessun contatto con il dominio o il firewall reali (rete 192.168.1.0/24 non autorizzata per i test).
+
+## ADR-087 — Nginx 1.30.7 per CVE-2026-123633 e CVE-2026-123007 (2026-11-22)
+
+**Contesto**: il 18/11/2026 nginx ha pubblicato due vulnerabilità critiche in HTTP/2 (CVSS 9.2, esecuzione di codice senza autenticazione): CVE-2026-123007 (flow control, versioni 1.9.5–1.31.8) e CVE-2026-123633 (use-after-free, 1.19.7–1.31.8). SHSC usava `nginx:1.28-alpine` con `http2 on;`, quindi era esposto. La 1.28 era vulnerabile anche ad altri avvisi corretti nella stessa release (per esempio CVE-2026-118899, TLS 1.3).
+
+**Decisione**: immagine fissata a `nginx:1.30.7-alpine` (stabile corretta, verificata su Docker Hub); HTTP/2 resta attivo perché la versione è corretta. Nessuna versione inferiore alla 1.30.7 è ammessa.
+
+**Conseguenze**:
+- Ogni ambiente deve ricostruire e ridistribuire l'immagine nginx; verificare `nginx -v` nel container in esecuzione e il digest dell'immagine, non solo il tag.
+- Nessuna modifica alla configurazione; `nginx -t` verificato come in CI.
+- Se in futuro non fosse possibile aggiornare subito, il ripiego è `http2 off;` nel blocco `server` HTTPS.

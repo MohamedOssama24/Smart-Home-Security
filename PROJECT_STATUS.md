@@ -33,6 +33,8 @@
 | 23 | Immagini dispositivi con licenze verificabili e fallback per categoria | ⏳ Pianificata (priorità media; dipende da M20) |
 | 24 | Associazione dispositivo-persona: assegnazione manuale e fonti autorizzate (Home Assistant, router), privacy | 🟡 Implementata, in attesa di approvazione: parte 1 (persone, nomi dei dispositivi, ADR-081); parti 2–3 (accessi Active Directory e syslog Sophos dall'agent, ADR-083, V024), testate solo con dati MOCK. Vedi [docs/30](docs/30-DEVICE-PEOPLE.md) |
 
+**Sicurezza 2026-11-22**: nginx aggiornato da 1.28 a 1.30.7 (`nginx:1.30.7-alpine`) per le vulnerabilità HTTP/2 critiche CVE-2026-123633 e CVE-2026-123007 (ADR-087). Va ricostruita e ridistribuita l'immagine nginx in ogni ambiente.
+
 Dettagli, rischi e criteri di completamento M19–M24: [docs/29-ROADMAP-M19-M23.md](docs/29-ROADMAP-M19-M23.md).
 
 ## Milestone 20 — Riepilogo
