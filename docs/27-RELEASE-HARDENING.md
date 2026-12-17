@@ -95,3 +95,27 @@ Da fare in produzione: copia cifrata off-site dei dump (non automatizzata) e dri
 | 12 | Segreti di produzione (JWT, firma job, Stripe, SMTP) generati e fuori da git | da fare al deploy |
 | 13 | Certificato TLS pubblico (non self-signed) | da fare al deploy |
 | 14 | Guida utente | ✅ `docs/28-USER-GUIDE.md` |
+
+## 10. Certificato di sviluppo/self-hosted e fiducia dell'agent (ADR-088)
+
+Con `SHSC_TLS_SELF_SIGNED=true` nginx tiene una CA locale nel volume `tls-certs` e rinnova da solo il certificato del server (90 giorni, rinnovo a 30 giorni dalla scadenza, controllo all'avvio e ogni 12 ore, `nginx -s reload`). Gli agent si fidano della CA una volta sola. Un'esecuzione alla volta (lock); una sostituzione interrotta viene completata o rifatta all'esecuzione successiva, così chiave e certificato corrispondono sempre. L'healthcheck di nginx diventa `unhealthy` se il certificato servito scade entro 6 ore.
+
+**Passaggio da un certificato precedente** (per esempio quello che scade il 16/12/2026). Sono operazioni sull'ambiente reale, da eseguire solo con autorizzazione:
+1. Costruire l'immagine nginx da un albero che contenga solo le modifiche approvate (il Dockerfile compila anche il frontend) e avviarla. La CA viene creata subito; il certificato precedente resta in uso fino a un giorno prima della scadenza.
+2. Copiare la CA dal container senza passare dal terminale (in Windows PowerShell 5.1 `>` salverebbe il file in UTF-16, che l'agent non legge):
+   ```powershell
+   docker compose cp nginx:/etc/nginx/tls/ca/ca.pem .\shsc-local-ca.pem
+   ```
+   Confrontare l'impronta SHA-256 con quella nel log di nginx (`docker compose logs nginx`), per esempio da Git Bash: `openssl x509 -noout -fingerprint -sha256 -in shsc-local-ca.pem`.
+3. Su ogni agent, da amministratore:
+   - con la nuova versione: `shsc-agent trust add-ca --ca-file shsc-local-ca.pem`, poi `shsc-agent trust list`;
+   - con una versione precedente (Windows): copia di sicurezza di `ca.pem`, poi accodare la CA in ASCII con un a capo in mezzo. Non usare `>>`, `Out-File` o `Add-Content` senza codifica: in PowerShell 5.1 possono scrivere UTF-16 o unire le righe.
+     ```powershell
+     $d = "$env:ProgramData\SHSC\agent"; Copy-Item "$d\ca.pem" "$d\ca.pem.bak"; $old = [IO.File]::ReadAllText("$d\ca.pem"); $new = [IO.File]::ReadAllText("$PWD\shsc-local-ca.pem"); [IO.File]::WriteAllText("$d\ca.pem", $old.TrimEnd() + "`n" + $new.Trim() + "`n", [Text.Encoding]::ASCII)
+     ```
+     Verifica: `(Select-String "$env:ProgramData\SHSC\agent\ca.pem" -Pattern 'BEGIN CERTIFICATE').Count` deve dare il numero precedente più uno. L'agent rilegge `ca.pem` al login successivo (entro circa 10 minuti), senza riavvio: controllare che resti ONLINE e che `agent.log` non mostri errori TLS.
+4. Dal giorno prima della scadenza nginx passa da solo al certificato della CA, senza nuova registrazione degli agent. In alternativa, consigliata, il passaggio si anticipa in un momento presidiato: con gli agent già aggiornati si sposta il certificato precedente (`fullchain.pem` e `privkey.pem`) in una copia di sicurezza nel volume e si riavvia nginx; per tornare indietro si rimette la copia.
+
+**Agent su altre macchine**: aggiungere il loro indirizzo dell'API a `SHSC_TLS_EXTRA_SANS` (per esempio `IP:172.20.204.10`).
+
+**Attenzione**: `docker compose down -v` cancella il volume e quindi la CA; gli agent andranno aggiornati di nuovo.

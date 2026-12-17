@@ -24,8 +24,9 @@ public class OverviewRepository {
             BigDecimal coverage, Integer scoreChange, Instant computedAt, String currentNotComputedReason) {
     }
 
-    /** Counted findings (OPEN, ACKNOWLEDGED) by severity and how many have a CVE in the KEV catalog. */
-    public record FindingFigures(Map<String, Integer> bySeverity, int kev) {
+    /** Counted findings (OPEN, ACKNOWLEDGED) by severity and how many have a CVE in the KEV catalog;
+     * CVEs to verify (M21) are counted apart, never in the severities. */
+    public record FindingFigures(Map<String, Integer> bySeverity, int kev, int toVerify) {
     }
 
     private final JdbcClient jdbc;
@@ -69,17 +70,23 @@ public class OverviewRepository {
     public Map<UUID, FindingFigures> findings(Collection<UUID> homeIds) {
         Map<UUID, Map<String, Integer>> bySeverity = new HashMap<>();
         Map<UUID, Integer> kev = new HashMap<>();
+        Map<UUID, Integer> toVerify = new HashMap<>();
         if (!homeIds.isEmpty()) {
             jdbc.sql("""
                     SELECT f.home_id, f.severity, count(*) AS n,
+                        f.finding_type = 'VULNERABILITY_TO_VERIFY' AS to_verify,
                         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM vulnerability_kev k WHERE k.cve_id = f.cve_id))
                             AS kev
                     FROM findings f
                     WHERE f.home_id IN (:homes) AND f.status IN ('OPEN', 'ACKNOWLEDGED')
-                    GROUP BY f.home_id, f.severity""")
+                    GROUP BY f.home_id, f.severity, to_verify""")
                     .param("homes", homeIds)
                     .query(rs -> {
                         UUID home = Sql.uuid(rs, "home_id");
+                        if (rs.getBoolean("to_verify")) {
+                            toVerify.merge(home, rs.getInt("n"), Integer::sum);
+                            return;
+                        }
                         bySeverity.computeIfAbsent(home, h -> new HashMap<>()).put(rs.getString("severity"),
                                 rs.getInt("n"));
                         kev.merge(home, rs.getInt("kev"), Integer::sum);
@@ -87,7 +94,8 @@ public class OverviewRepository {
         }
         Map<UUID, FindingFigures> out = new HashMap<>();
         for (UUID home : homeIds) {
-            out.put(home, new FindingFigures(bySeverity.getOrDefault(home, Map.of()), kev.getOrDefault(home, 0)));
+            out.put(home, new FindingFigures(bySeverity.getOrDefault(home, Map.of()), kev.getOrDefault(home, 0),
+                    toVerify.getOrDefault(home, 0)));
         }
         return out;
     }

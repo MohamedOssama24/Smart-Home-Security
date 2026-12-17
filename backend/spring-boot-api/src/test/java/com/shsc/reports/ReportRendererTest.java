@@ -92,6 +92,36 @@ class ReportRendererTest {
         assertThat(RENDERER.render(mockHome(locale)).pdf()).isEqualTo(rendered.pdf());
     }
 
+    /** M21: CVEs to verify and excluded CVEs are shown apart and never counted with the findings. */
+    @ParameterizedTest
+    @ValueSource(strings = { "it", "en" })
+    void cvesToVerifyAndExclusionsAreShownApart(String locale) throws IOException {
+        ReportData base = mockHome(locale);
+        List<Finding> findings = new ArrayList<>(base.findings());
+        findings.add(new Finding("findings.rule.cve-device-firmware.title",
+                "findings.rule.cve-device-firmware.recommendation", Map.of("cve", "CVE-2099-3002", "product",
+                        "MOCK router", "version", "1.0.0", "verificationReason", "CPE_PROBABLE", "cwe", "CWE-78"),
+                "CRITICAL", "VULNERABILITY_TO_VERIFY", "OPEN", "mock-router", "192.168.90.1"));
+        ReportData data = new ReportData(base.reportId(), locale, base.homeName(), base.zone(), base.generatedAt(),
+                base.scanProfile(), base.scanCompletedAt(), base.score(), base.riskLevel(), base.rating(), null,
+                base.coverage(), base.provisional(), base.hostsDiscovered(), base.hostsAnalyzed(), findings,
+                base.devices(), null, List.of(new ReportData.ExcludedCve("CVE-2099-3003", "mock-camera",
+                        "192.168.90.30", "VENDOR_PATCHED", "MOCK: backport del produttore",
+                        Instant.parse("2026-11-17T10:00:00Z"))));
+        String text = text(RENDERER.render(data).pdf());
+        boolean it = locale.equals("it");
+        // the CRITICAL count is the confirmed CVE only (1), the CVE to verify is counted apart
+        String without = text(RENDERER.render(base).pdf());
+        assertThat(text).contains(it ? "Vulnerabilità da verificare (non conteggiate nel punteggio): 1."
+                : "Vulnerabilities to verify (not counted in the score): 1.");
+        assertThat(text).contains("CVE-2099-3002", "CVE-2099-3003", "MOCK: backport del produttore");
+        assertThat(text).contains(it ? "l'esclusione si annulla da sola" : "the exclusion is cancelled automatically");
+        assertThat(without).doesNotContain("CVE-2099-3002", "CVE-2099-3003");
+        String counts = text.lines().filter(l -> l.startsWith(it ? "Problemi aperti" : "Open issues")).findFirst().orElse("");
+        String before = without.lines().filter(l -> l.startsWith(it ? "Problemi aperti" : "Open issues")).findFirst().orElse("");
+        assertThat(counts).isNotEmpty().isEqualTo(before);
+    }
+
     @Test
     void longReportsContinueOnNewPagesWithNumberedFooters() throws IOException {
         ReportData base = mockHome("en");

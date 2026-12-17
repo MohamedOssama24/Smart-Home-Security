@@ -24,6 +24,8 @@ Regola: una milestone alla volta, **approvazione esplicita** prima di passare al
 | 18 | Hardening, test, release | pen-test interno, threat model rivisto, firma codice agent, backup/restore, monitoring, documentazione utente | checklist release completata |
 | F | Scan Scheduler & monitoraggio continuo | **non implementata nell'MVP** — solo predisposizione | — |
 
+Le milestone successive (M19–M25) sono descritte in [29 — Roadmap M19–M25](29-ROADMAP-M19-M23.md); il monitoraggio continuo è la M22.
+
 ## Checklist trasversale (Definition of Done di ogni feature)
 - [ ] Codice modulare, nessun metodo vuoto o stub, nessuna funzionalità finta
 - [ ] Test unitari + integrazione (Testcontainers per DB) + test di autorizzazione/tenant

@@ -14,7 +14,9 @@ public enum AlertType {
     SCORE_DROPPED(Permissions.FINDING_READ),
     NEW_DEVICE(Permissions.DEVICE_READ),
     SCAN_FAILED(Permissions.SCAN_READ),
-    AGENT_OFFLINE(Permissions.AGENT_READ);
+    AGENT_OFFLINE(Permissions.AGENT_READ),
+    /** ADR-091: a service CVE to verify that is in the CISA KEV catalog (never presented as confirmed). */
+    KEV_TO_VERIFY(Permissions.FINDING_READ);
 
     /** PUSH: the mobile app (FCM), only for users with a registered device and when FCM is configured. */
     public enum Channel { DASHBOARD, EMAIL, PUSH }

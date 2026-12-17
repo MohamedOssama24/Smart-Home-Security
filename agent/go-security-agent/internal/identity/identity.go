@@ -7,7 +7,8 @@
 //	agent.json      identity (no secrets)
 //	agent.key       current private key, PKCS#8 PEM
 //	agent.key.next  new key during a rotation, promoted once the backend accepted it
-//	ca.pem          optional extra CA certificate given at enrollment (--ca-file)
+//	ca.pem          optional extra CA certificates: given at enrollment (--ca-file) or added
+//	                with `trust add-ca` (ADR-088); ca.pem.prev keeps the previous content
 //	router.json     optional router integration settings with the owner's router
 //	                credentials (TR-064, SNMP), protected like the keys; deleted by Retire
 //
@@ -29,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -43,7 +45,9 @@ const (
 	// directoryFile and sophosFile hold the people integrations (M24, ADR-083)
 	directoryFile = "directory.json"
 	sophosFile    = "sophos.json"
-	pemType       = "PRIVATE KEY"
+	// controlFile holds the device interactions enabled by the owner (M25, ADR-084)
+	controlFile = "control.json"
+	pemType     = "PRIVATE KEY"
 	// dpapiMagic prefixes key files encrypted with Windows DPAPI
 	dpapiMagic = "SHSC-DPAPI-1\n"
 )
@@ -196,6 +200,130 @@ func (s Store) SaveCA(source string) (string, error) {
 	return target, writeAtomic(target, data)
 }
 
+// CAPath returns where the extra trusted certificates are kept: the file recorded at
+// enrollment, or ca.pem in the state directory.
+func (s Store) CAPath(state State) (string, error) {
+	if state.CAFile != "" {
+		return state.CAFile, nil
+	}
+	return filepath.Abs(filepath.Join(s.Dir, caFile))
+}
+
+// TrustedCAs returns the extra trusted certificates (nil when there are none).
+func (s Store) TrustedCAs(state State) ([]*x509.Certificate, error) {
+	path, err := s.CAPath(state)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseCertificates(data)
+}
+
+// AddCA adds CA certificates to the trusted ones without removing any (ADR-088): during a
+// rotation the previous certificate stays valid until the backend switches. Certificates
+// already present are skipped. The previous file is kept as ca.pem.prev and the state is
+// updated when it had no CA file. It returns the path and how many certificates were added.
+func (s Store) AddCA(state State, cas []*x509.Certificate) (path string, added int, err error) {
+	path, err = s.CAPath(state)
+	if err != nil {
+		return "", 0, err
+	}
+	current, err := s.TrustedCAs(state)
+	if err != nil {
+		return "", 0, fmt.Errorf("read the trusted certificates in %s: %w", path, err)
+	}
+	var out []byte
+	seen := map[string]bool{}
+	for _, cert := range current {
+		seen[string(cert.Raw)] = true
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})...)
+	}
+	for _, cert := range cas {
+		if seen[string(cert.Raw)] {
+			continue
+		}
+		seen[string(cert.Raw)] = true
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})...)
+		added++
+	}
+	if added > 0 {
+		if previous, readErr := os.ReadFile(path); readErr == nil {
+			if err := writeAtomic(path+".prev", previous); err != nil {
+				return "", 0, fmt.Errorf("keep the previous certificates: %w", err)
+			}
+		}
+		if err := writeAtomic(path, out); err != nil {
+			return "", 0, err
+		}
+	}
+	// also when nothing was added: a previous run may have been interrupted after writing
+	// the file and before recording it in the state, so the agent would not use it
+	if state.CAFile == "" && len(current)+added > 0 {
+		state.CAFile = path
+		if err := s.SaveState(state); err != nil {
+			return "", 0, err
+		}
+	}
+	return path, added, nil
+}
+
+// ParseCAs reads PEM data that must contain only CA certificates (basicConstraints CA:TRUE)
+// valid at now: a server certificate or an expired CA is rejected.
+func ParseCAs(data []byte, now time.Time) ([]*x509.Certificate, error) {
+	certs, err := parseCertificates(data)
+	if err != nil {
+		return nil, err
+	}
+	if len(certs) == 0 {
+		return nil, errors.New("no PEM certificate found")
+	}
+	for _, cert := range certs {
+		name := cert.Subject.String()
+		if !cert.BasicConstraintsValid || !cert.IsCA {
+			return nil, fmt.Errorf("%q is not a CA certificate (basicConstraints CA:TRUE required)", name)
+		}
+		if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
+			return nil, fmt.Errorf("%q is not valid now (valid %s to %s)", name,
+				cert.NotBefore.Format(time.RFC3339), cert.NotAfter.Format(time.RFC3339))
+		}
+	}
+	return certs, nil
+}
+
+// parseCertificates accepts only CERTIFICATE PEM blocks (anything else is an error).
+func parseCertificates(data []byte) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	rest := data
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			return nil, fmt.Errorf("unexpected PEM block %q (only certificates are accepted)", block.Type)
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("invalid certificate: %w", err)
+		}
+		certs = append(certs, cert)
+	}
+	if len(strings.TrimSpace(string(rest))) != 0 {
+		if len(certs) == 0 {
+			return nil, errors.New("no PEM certificate found")
+		}
+		return nil, errors.New("unexpected data after the PEM certificates")
+	}
+	return certs, nil
+}
+
 // Secure restricts access to the state directory (0700, or an explicit ACL on Windows).
 func (s Store) Secure() error {
 	return secureDir(s.Dir)
@@ -206,7 +334,7 @@ func (s Store) Secure() error {
 // agent.revoked-<time>.json for diagnosis. Afterwards Exists is false and a new enrollment
 // with a new token is possible.
 func (s Store) Retire(now time.Time) error {
-	for _, name := range []string{keyFile, pendingFile, routerFile, homeAssistantFile, directoryFile, sophosFile} {
+	for _, name := range []string{keyFile, pendingFile, routerFile, homeAssistantFile, directoryFile, sophosFile, controlFile} {
 		if err := os.Remove(filepath.Join(s.Dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("delete %s: %w", name, err)
 		}
@@ -275,6 +403,8 @@ func integrationFile(name string) (string, error) {
 		return directoryFile, nil
 	case "sophos":
 		return sophosFile, nil
+	case "control":
+		return controlFile, nil
 	}
 	return "", fmt.Errorf("unknown integration %q", name)
 }

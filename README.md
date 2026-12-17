@@ -2,11 +2,12 @@
 
 Piattaforma SaaS per l'analisi della sicurezza delle reti domestiche e dei dispositivi IoT (B2C e B2B): un **agent locale** individua e analizza i dispositivi della rete autorizzata, il **backend** classifica, rileva rischi e vulnerabilità e calcola un **Security Score** spiegabile, consultabile da **dashboard web** e **app mobile**.
 
-> Stato: **M1–M18 completate e approvate**; prima del rilascio pubblico restano le prove con Stripe reale, LAN reale e dispositivo mobile. Vedi [PROJECT_STATUS.md](PROJECT_STATUS.md).
+> Stato: **M1–M18 completate e approvate**; prima del rilascio pubblico restano le prove con Stripe reale, LAN reale e dispositivo mobile.
+> **Implementate, in attesa di approvazione** (non ancora approvate): M19, M20, M23 (in parte), M24, M25 (parte 1, provata solo con dati MOCK). **Pianificate**: M21, M22, parti 2–4 della M25. Vedi [PROJECT_STATUS.md](PROJECT_STATUS.md) e la [roadmap M19–M25](docs/29-ROADMAP-M19-M23.md).
 > Nell'MVP **tutte le scansioni sono avviate manualmente** dall'utente.
 
 ## Stack
-Angular 22 · Java 21 + Spring Boot 4.1 · PostgreSQL 18 · Go 1.27 (agent) · Flutter · Docker Compose + Nginx.
+Angular 22 · Java 21 + Spring Boot 4.1 · PostgreSQL 18 · Go 1.27 (agent) · Flutter · Docker Compose + Nginx 1.30.7 (minimo, ADR-087).
 
 ## Avvio rapido (sviluppo)
 Requisito: Docker Desktop. Java, Node e Go **non** sono necessari in locale: build e test girano in container.
@@ -44,7 +45,7 @@ Poi, da un prompt amministratore (o con `sudo`), `shsc-agent service install` re
 | [08 Port scanning](docs/08-PORT-SCANNING-SERVICES.md) | TCP/UDP, service & protocol detection |
 | [09 Analisi e rischio](docs/09-SECURITY-ANALYSIS-RISK.md) | finding, CVE/KEV, Security Score |
 | [10 Rischi e limitazioni](docs/10-RISKS-LIMITATIONS.md) | |
-| [11 Roadmap e checklist](docs/11-ROADMAP-CHECKLIST.md) | milestone, DoD, strategia test |
+| [11 Roadmap e checklist](docs/11-ROADMAP-CHECKLIST.md) | milestone M1–M18, DoD, strategia test |
 | [12 Autenticazione (M3)](docs/12-AUTHENTICATION.md) | architettura auth, endpoint, tabelle, flussi login/refresh ed enrollment agent, test di sicurezza |
 | [13 Utenti, organizzazioni, reti (M4)](docs/13-USERS-ORGANIZATIONS-NETWORKS.md) | utenti e inviti, ambiti, clienti, abitazioni, reti autorizzate, limiti FREE, API |
 | [14 Agent runtime (M5)](docs/14-AGENT-RUNTIME.md) | comandi, servizio di sistema, protezione chiavi, heartbeat, revoca, coda locale ed eventi, autodiagnosi capabilities |
@@ -62,12 +63,15 @@ Poi, da un prompt amministratore (o con `sudo`), `shsc-agent service install` re
 | [26 SaaS e white label (M17)](docs/26-SAAS-BILLING.md) | piani FREE/PLUS/PRO, Stripe Checkout e Billing Portal, webhook firmati e idempotenti, isolamento tra tenant, white label in dashboard e PDF |
 | [27 Hardening e rilascio (M18)](docs/27-RELEASE-HARDENING.md) | threat model rivisto, pen-test interno, firma release agent, backup/ripristino, monitoraggio, checklist di rilascio |
 | [28 Guida utente (M18)](docs/28-USER-GUIDE.md) | account, agent e verifica firma, scansioni, risultati, app, integrazioni, abbonamento |
-| [Decisioni tecniche](TECHNICAL_DECISIONS.md) | ADR |
+| [29 Roadmap M19–M25](docs/29-ROADMAP-M19-M23.md) | obiettivi, dipendenze, rischi e criteri di completamento di M19–M25 (il nome del file resta per non rompere i link) |
+| [30 Dispositivi e persone (M24)](docs/30-DEVICE-PEOPLE.md) | persone, nomi dei dispositivi, assegnazione manuale, accessi Active Directory e syslog Sophos dall'agent, privacy |
+| [31 Interazione con i dispositivi (M25)](docs/31-DEVICE-CONTROL.md) | capacità dichiarate solo da evidenze, messaggi tramite Home Assistant `notify`, collegamenti con stato e verifica prima dell'invio |
+| [Decisioni tecniche](TECHNICAL_DECISIONS.md) | ADR-001…087 |
 
-## Struttura repository (prevista da Milestone 2)
+## Struttura repository
 ```
 frontend/angular-dashboard/   backend/spring-boot-api/   agent/go-security-agent/
-mobile/flutter-app/           database/migrations/       infrastructure/{docker,nginx,scripts}/
+mobile/shsc_app/              database/migrations/       infrastructure/{docker,nginx,scripts}/
 docs/  tests/  docker-compose.yml  .env.example
 ```
 

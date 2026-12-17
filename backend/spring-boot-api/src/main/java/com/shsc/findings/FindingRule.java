@@ -27,7 +27,9 @@ public interface FindingRule {
         }
     }
 
-    enum Type { CONFIRMED_VULNERABILITY, POTENTIAL_RISK, SUSPICIOUS_CONFIGURATION, UNVERIFIED_INFORMATION }
+    /** VULNERABILITY_TO_VERIFY (M21): a CVE that cannot be confirmed, shown apart, weight 0 in the score. */
+    enum Type { CONFIRMED_VULNERABILITY, POTENTIAL_RISK, SUSPICIOUS_CONFIGURATION, UNVERIFIED_INFORMATION,
+        VULNERABILITY_TO_VERIFY }
 
     enum Confidence { HIGH, MEDIUM, LOW }
 

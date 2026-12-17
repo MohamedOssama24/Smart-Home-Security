@@ -17,9 +17,30 @@ import com.shsc.shared.persistence.Sql;
 @Repository
 public class HomeAssistantRepository {
 
-    /** A device known to Home Assistant; macs are lower-case "aa:bb:cc:dd:ee:ff". */
+    /**
+     * A device known to Home Assistant; macs are lower-case "aa:bb:cc:dd:ee:ff". domains are the
+     * entity domains of the device and notifyService its notify target (M25, ADR-084), when known;
+     * ips the private IPv4 addresses that its entities report (ADR-085).
+     */
     public record GatewayDevice(String name, String manufacturer, String model, String swVersion, String protocol,
-            List<String> macs, int entityCount) {
+            List<String> macs, int entityCount, List<String> domains, String notifyService, List<String> ips,
+            String notifyEvidence, String haDeviceId) {
+
+        public GatewayDevice(String name, String manufacturer, String model, String swVersion, String protocol,
+                List<String> macs, int entityCount, List<String> domains, String notifyService, List<String> ips) {
+            this(name, manufacturer, model, swVersion, protocol, macs, entityCount, domains, notifyService, ips, null,
+                    null);
+        }
+
+        public GatewayDevice(String name, String manufacturer, String model, String swVersion, String protocol,
+                List<String> macs, int entityCount, List<String> domains, String notifyService) {
+            this(name, manufacturer, model, swVersion, protocol, macs, entityCount, domains, notifyService, List.of());
+        }
+
+        public GatewayDevice(String name, String manufacturer, String model, String swVersion, String protocol,
+                List<String> macs, int entityCount) {
+            this(name, manufacturer, model, swVersion, protocol, macs, entityCount, List.of(), null);
+        }
     }
 
     /** The instance seen by a scan. */
@@ -59,13 +80,19 @@ public class HomeAssistantRepository {
         for (GatewayDevice d : inv.devices()) {
             jdbc.sql("""
                     INSERT INTO scan_gateway_devices (tenant_id, scan_id, source, position, name, manufacturer, model,
-                        sw_version, protocol, macs, entity_count)
+                        sw_version, protocol, macs, entity_count, domains, notify_service, ips, notify_evidence, ha_device_id)
                     VALUES (:tenant, :scan, 'HOME_ASSISTANT', :position, :name, :manufacturer, :model, :sw,
-                        :protocol, string_to_array(:macs, ','), :entities)""")
+                        :protocol, string_to_array(:macs, ','), :entities, string_to_array(:domains, ','), :notify,
+                        string_to_array(:ips, ','), :evidence, :haId)""")
                     .param("tenant", tenantId).param("scan", scanId).param("position", position++)
                     .param("name", d.name()).param("manufacturer", d.manufacturer()).param("model", d.model())
                     .param("sw", d.swVersion()).param("protocol", d.protocol())
                     .param("macs", String.join(",", d.macs())).param("entities", d.entityCount())
+                    .param("domains", String.join(",", d.domains() == null ? List.of() : d.domains()))
+                    .param("notify", d.notifyService())
+                    .param("ips", String.join(",", d.ips() == null ? List.of() : d.ips()))
+                    .param("evidence", d.notifyService() == null ? null : d.notifyEvidence())
+                    .param("haId", d.haDeviceId())
                     .update();
         }
         return true;

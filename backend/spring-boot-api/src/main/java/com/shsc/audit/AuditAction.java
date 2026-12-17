@@ -64,6 +64,13 @@ public enum AuditAction {
     PERSON_DELETED,
     DEVICE_PERSON_ASSIGNED,
     DEVICE_PERSON_REMOVED,
+    DEVICE_MESSAGE_SENT,
+    DEVICE_MESSAGE_BROADCAST,
+    DEVICE_MESSAGE_DELIVERY,
+    // ADR-086: links to Home Assistant changed by the user
+    DEVICE_LINK_CONFIRMED,
+    DEVICE_LINK_REVOKED,
+    DEVICE_LINK_CORRECTED,
     // Milestone 23: device images
     DEVICE_IMAGE_UPLOADED,
     DEVICE_IMAGE_REMOVED,
@@ -72,6 +79,9 @@ public enum AuditAction {
     VULNERABILITY_FEEDS_SYNC_REQUESTED,
     VULNERABILITY_FEEDS_SYNCED,
     FINDING_STATUS_CHANGED,
+    // Milestone 21: exclusion of one CVE of one device
+    VULNERABILITY_EXCLUDED,
+    VULNERABILITY_REINSTATED,
     // Milestone 13: reports
     REPORT_REQUESTED,
     REPORT_DOWNLOADED,

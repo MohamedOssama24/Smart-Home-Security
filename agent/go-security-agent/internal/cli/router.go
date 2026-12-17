@@ -128,6 +128,7 @@ func detectWithRouter(store identity.Store) capabilities.Report {
 	if cfg, err := scan.LoadRouter(store); err == nil && cfg != nil {
 		r.RouterIntegrations = cfg.Integrations()
 	}
+	r.DeviceControl = scan.DeviceControl(store)
 	return r
 }
 

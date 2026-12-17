@@ -62,6 +62,9 @@ const (
 	maxServerInterval        = 5 * time.Minute
 )
 
+// CertificateWarning is how long before the backend certificate expires the agent warns (ADR-088).
+const CertificateWarning = 14 * 24 * time.Hour
+
 // Options configure a Runner. Zero values use the defaults.
 type Options struct {
 	Auth              agentauth.Service
@@ -94,6 +97,7 @@ type Runner struct {
 	sentHash     string
 	caps         *capabilities.Report
 	capsAt       time.Time
+	certWarnedAt time.Time
 }
 
 // New prepares a runner.
@@ -257,7 +261,27 @@ func (r *Runner) exchange(ctx context.Context) error {
 	if skew := resp.ServerTime.Sub(r.o.Now()); !resp.ServerTime.IsZero() && (skew > 20*time.Second || skew < -20*time.Second) {
 		r.o.Logger.Warn("local clock differs from the server clock; fix the system time", "skew", skew.Round(time.Second).String())
 	}
+	r.checkCertificate()
 	return r.flushEvents(ctx)
+}
+
+// checkCertificate warns, at most once a day, when the backend certificate chain verified
+// on the connection expires within CertificateWarning (ADR-088): after that date the agent
+// can no longer connect until the certificate is renewed or a new CA is added (trust add-ca).
+func (r *Runner) checkCertificate() {
+	expiry, ok := r.session.Client.ServerCertificateExpiry()
+	if !ok {
+		return
+	}
+	now := r.o.Now()
+	left := expiry.Sub(now)
+	if left > CertificateWarning || (!r.certWarnedAt.IsZero() && now.Sub(r.certWarnedAt) < 24*time.Hour) {
+		return
+	}
+	r.certWarnedAt = now
+	r.o.Logger.Warn("the backend TLS certificate expires soon: renew it on the server, or add its new CA with "+
+		"`shsc-agent trust add-ca`, otherwise the agent will stop connecting",
+		"expiresAt", expiry.UTC().Format(time.RFC3339), "in", left.Round(time.Hour).String())
 }
 
 // flushEvents delivers queued events in batches; an event the backend rejects as invalid

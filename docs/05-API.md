@@ -64,6 +64,13 @@ Convenzioni: JSON, errori **RFC 9457 Problem Details** (`type`, `title`, `status
 
 > **Implementato (M24, parte 1)**: `GET`/`POST /homes/{homeId}/people` · `PUT`/`DELETE /people/{id}` · `PUT`/`DELETE /devices/{deviceId}/people/{personId}` (associa o conferma / toglie, non riproposta). Permessi `person:read`, `person:manage`. Vedi [30-DEVICE-PEOPLE.md](30-DEVICE-PEOPLE.md) §4 e ADR-081.
 > **Implementato (M24, parti 2–3)**: `POST /agent/scans/{scanId}/results` accetta `identities` (`[{ip, account, source: DIRECTORY|FIREWALL, observedAt}]`, max 500, in un batch separato: `400 INVALID_BATCH` se insieme a host, porte, icone o Home Assistant). Indirizzi fuori rete scartati. Vedi [30-DEVICE-PEOPLE.md](30-DEVICE-PEOPLE.md) §8 e ADR-083.
+> **Implementato (M25, parte 1)**:
+> - capacità: `GET /homes/{homeId}/device-capabilities`, `GET /devices/{deviceId}/capabilities`;
+> - messaggi sul dispositivo: `POST /devices/{deviceId}/messages`, `POST /homes/{homeId}/messages/preview` e `/messages/broadcast`, `GET /homes/{homeId}/messages`;
+> - esito dall'agent: `POST /agent/messages/{id}/result`;
+> - nuovo permesso `device:message`; l'heartbeat accetta `capabilities.deviceControl`, i risultati Home Assistant `domains` e `notifyService` per dispositivo; i messaggi arrivano all'agent come job firmati con `kind: DEVICE_MESSAGE`.
+>
+> Vedi [31-DEVICE-CONTROL.md](31-DEVICE-CONTROL.md) §5 e ADR-084.
 
 > **Implementato (M9)**: `GET /scans/{id}/ports` (porte aperte e servizi) · `GET /devices/{id}` con `services` (contatori, porte, protocolli dell'ultima scansione delle porte) · profili `QUICK`/`STANDARD` in `POST /homes/{homeId}/scans`. Vedi [18-PORT-SCANNING.md](18-PORT-SCANNING.md) §8.
 
@@ -74,9 +81,17 @@ Convenzioni: JSON, errori **RFC 9457 Problem Details** (`type`, `title`, `status
 >
 > **Milestone 11**: implementati `GET /homes/{homeId}/risk` (`current` + `lastScored`, con breakdown, copertura e delta), `GET /homes/{homeId}/risk/history?limit` (1–100, `400 INVALID_LIMIT`) e `GET /homes/{homeId}/vulnerabilities`; permesso `finding:read`. Vedi [20-RISK-ENGINE.md](20-RISK-ENGINE.md) §6.
 
-> **Milestone 12**: `GET /overview`: abitazioni visibili (`home:read`) con, dove l'utente ha `finding:read`, ultimo punteggio calcolato, motivo dello snapshot non calcolato, finding conteggiati per gravità, KEV, dispositivi e ultima scansione (`security` nullo altrimenti). Vedi [21-DASHBOARD.md](21-DASHBOARD.md) §2 e ADR-065.
+> **Milestone 12**: `GET /overview`: abitazioni visibili (`home:read`) con, dove l'utente ha `finding:read`, ultimo punteggio calcolato, motivo dello snapshot non calcolato, finding conteggiati per gravità, KEV, dispositivi e ultima scansione (`security` nullo altrimenti). Vedi [21-DASHBOARD.md](21-DASHBOARD.md) §2 e ADR-065. M21: le CVE da verificare non entrano in `openFindings` né in `kevFindings`; sono contate a parte in `toVerifyFindings` (ADR-089).
 
-`GET /homes/{homeId}/findings?severity&status&type` · `GET /findings/{id}` (con evidenze) · `PATCH /findings/{id}/status` (`ACKNOWLEDGED`, `FALSE_POSITIVE`, `ACCEPTED_RISK` con motivazione) · `GET /homes/{homeId}/vulnerabilities` · `GET /vulnerabilities/{cveId}` · `GET /homes/{homeId}/risk` (snapshot corrente + spiegazione) · `GET /homes/{homeId}/risk/history`
+> **Milestone 21 — CVE ed esclusioni** (ADR-089, [32-CVE.md](32-CVE.md) §9):
+> - Nuovo tipo di problema `VULNERABILITY_TO_VERIFY` (anche nel filtro `type`), peso 0 nel rischio (modello `2026.11-2`).
+> - `GET /homes/{homeId}/findings` e `GET /findings/{id}`: ogni problema ha `priority` (`{score, level P1–P4, indicative, cvssMissing, epssMissing}`, solo con una CVE), `remediation` (`{type UPDATE_FIRMWARE|DISABLE_SERVICE|ISOLATE_DEVICE|CHECK_VENDOR, fixedVersion, fixedAfter, vendorName, supportUrl}`) e `excludedByCve`. Ogni CVE del dettaglio ha `source` (`SERVICE|DEVICE`), `verification` (`CONFIRMED|TO_VERIFY`), `verificationReason`, `cwe`, `priority` ed `exclusion` attiva.
+> - `PATCH /findings/{id}/status` su un problema chiuso dall'esclusione della sua CVE → `409 FINDING_EXCLUDED_BY_CVE`.
+> - `GET /homes/{homeId}/vulnerabilities`: anche `source`, `verification`, `verificationReason`, `cwe`, `priority`, `excluded`, `vendorName`, `supportUrl`.
+> - `POST /devices/{deviceId}/vulnerabilities/{cveId}/exclusion` `{reason FALSE_POSITIVE|VENDOR_PATCHED|NOT_APPLICABLE|MITIGATED|ACCEPTED_RISK, note (1–1000)}` → `201`; `POST …/exclusion/revoke` `{note}` → riattiva; permesso `vulnerability:exclude`. Errori: `409 CVE_NOT_MATCHED|ALREADY_EXCLUDED|NOT_EXCLUDED`, `400 INVALID_CVE|INVALID_EXCLUSION_REASON|NOTE_REQUIRED|INVALID_NOTE`.
+> - `GET /devices/{deviceId}/vulnerabilities/{cveId}/exclusions` (storico) e `GET /homes/{homeId}/vulnerability-exclusions?active=true|false`; permesso `finding:read`. Revoca: `revokeReason` `USER` o `VERSION_CHANGED` (con `newVersion`).
+
+`GET /homes/{homeId}/findings?severity&status&type` · `GET /findings/{id}` (con evidenze) · `PATCH /findings/{id}/status` (`ACKNOWLEDGED`, `FALSE_POSITIVE`, `ACCEPTED_RISK` con motivazione) · `GET /homes/{homeId}/vulnerabilities` · `GET /vulnerabilities/{cveId}` · `GET /homes/{homeId}/risk` (snapshot corrente + spiegazione) · `GET /homes/{homeId}/risk/history` · `POST /devices/{deviceId}/vulnerabilities/{cveId}/exclusion[/revoke]` · `GET /devices/{deviceId}/vulnerabilities/{cveId}/exclusions` · `GET /homes/{homeId}/vulnerability-exclusions`
 
 ## Alerts · Reports
 > **Milestone 13**: implementati `GET /alerts?unread&limit`, `GET /alerts/unread-count`, `POST /alerts/{id}/read`, `POST /alerts/read-all`, `GET/PUT /notification-preferences`, `POST /scans/{scanId}/reports` → `202`, `GET /reports/{id}`, `GET /homes/{homeId}/reports`, `GET /reports/{id}/download`; nuovo permesso `report:generate`. `POST /push-devices` arriva con l'app (M14). Vedi [22-ALERTS-REPORTS.md](22-ALERTS-REPORTS.md) §2.

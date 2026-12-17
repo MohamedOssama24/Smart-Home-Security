@@ -50,6 +50,8 @@ import com.shsc.shared.i18n.UiTexts;
 public class ReportRenderer {
 
     public static final int MAX_FINDINGS = 100;
+    /** M21: CVE that cannot be confirmed, listed apart from the problems (not in the score). */
+    static final String TO_VERIFY = "VULNERABILITY_TO_VERIFY";
     public static final int MAX_DEVICES = 300;
 
     public record Rendered(byte[] pdf, int pages) {
@@ -111,6 +113,8 @@ public class ReportRenderer {
             header();
             summary();
             findings();
+            toVerify();
+            excluded();
             devices();
             limits();
             cs.close();
@@ -169,9 +173,12 @@ public class ReportRenderer {
             }
             int[] counts = new int[5];
             int accepted = 0;
+            int toVerify = 0;
             for (Finding f : data.findings()) {
                 if ("ACCEPTED_RISK".equals(f.status())) {
                     accepted++;
+                } else if (TO_VERIFY.equals(f.type())) {
+                    toVerify++;
                 } else {
                     counts[severityIndex(f.severity())]++;
                 }
@@ -180,12 +187,19 @@ public class ReportRenderer {
             if (accepted > 0) {
                 paragraph(msg("report.accepted", accepted), regular, 10, TEXT);
             }
+            if (toVerify > 0) {
+                paragraph(msg("report.toVerify.count", toVerify), regular, 10, TEXT);
+            }
+            if (!data.exclusions().isEmpty()) {
+                paragraph(msg("report.excluded.count", data.exclusions().size()), regular, 10, TEXT);
+            }
             paragraph(msg("report.statusNote"), regular, 8.5f, MUTED);
         }
 
         private void findings() throws IOException {
             heading(msg("report.section.findings"));
             List<Finding> open = data.findings().stream().filter(f -> !"ACCEPTED_RISK".equals(f.status()))
+                    .filter(f -> !TO_VERIFY.equals(f.type()))
                     .sorted(Comparator.comparingInt(f -> severityIndex(f.severity()))).toList();
             if (open.isEmpty()) {
                 paragraph(msg("report.findings.none"), regular, 10, TEXT);
@@ -206,10 +220,12 @@ public class ReportRenderer {
                 if (description != null) {
                     wrapped(msg("report.finding.what", description), regular, 9.5f, TEXT, MARGIN + 10, WIDTH - 10);
                 }
+                cwe(f);
                 if (texts.has(locale, f.recommendationKey())) {
                     wrapped(msg("report.finding.todo", ui(f.recommendationKey(), f.params())), regular, 9.5f, TEXT,
                             MARGIN + 10, WIDTH - 10);
                 }
+                remediation(f);
                 // severity bar on the left of the issue (when it did not continue on a new page)
                 float bottom = y + 2;
                 if (page == doc.getNumberOfPages() && top > bottom) {
@@ -221,6 +237,77 @@ public class ReportRenderer {
             }
             if (open.size() > MAX_FINDINGS) {
                 paragraph(msg("report.findings.more", open.size() - MAX_FINDINGS), regular, 9, MUTED);
+            }
+        }
+
+        /** M21: kind of weakness of the CVE (CWE), when the analysis stored it. */
+        private void cwe(Finding f) throws IOException {
+            if (!(f.params().get("cwe") instanceof String cwe)) {
+                return;
+            }
+            String key = "findings.cwe." + cwe;
+            String text = texts.has(locale, key) ? ui(key) : ui("findings.cwe.other");
+            wrapped(msg("report.finding.cwe", text), regular, 9.5f, TEXT, MARGIN + 10, WIDTH - 10);
+        }
+
+        /** M21: concrete remediation and the vendor's page (curated list). */
+        private void remediation(Finding f) throws IOException {
+            if (!(f.params().get("remediation") instanceof String type)) {
+                return;
+            }
+            String key = "findings.remediation." + type
+                    + ("UPDATE_FIRMWARE".equals(type) && Boolean.TRUE.equals(f.params().get("fixedAfter")) ? "_AFTER"
+                            : "");
+            if (texts.has(locale, key)) {
+                wrapped(msg("report.finding.remediation", ui(key, f.params())), regular, 9.5f, TEXT, MARGIN + 10,
+                        WIDTH - 10);
+            }
+            if (f.params().get("supportUrl") instanceof String url && f.params().get("vendorName") instanceof String v) {
+                wrapped(msg("report.finding.vendor", v, url), regular, 9, MUTED, MARGIN + 10, WIDTH - 10);
+            }
+        }
+
+        /** M21: CVEs to verify, apart from the problems: they do not count in the score. */
+        private void toVerify() throws IOException {
+            List<Finding> list = data.findings().stream().filter(f -> TO_VERIFY.equals(f.type()))
+                    .filter(f -> !"ACCEPTED_RISK".equals(f.status()))
+                    .sorted(Comparator.comparingInt(f -> severityIndex(f.severity()))).toList();
+            if (list.isEmpty()) {
+                return;
+            }
+            heading(msg("report.section.toVerify"));
+            paragraph(msg("report.toVerify.note"), regular, 9, MUTED);
+            for (Finding f : list.stream().limit(MAX_FINDINGS).toList()) {
+                ensure(40);
+                wrapped(ui(f.titleKey(), f.params()), bold, 10, TEXT, MARGIN + 10, WIDTH - 10);
+                wrapped(msg("report.finding.device", f.deviceName(), f.deviceIp()), regular, 9, MUTED, MARGIN + 10,
+                        WIDTH - 10);
+                if (f.params().get("verificationReason") instanceof String reason
+                        && texts.has(locale, "findings.verification.reason." + reason)) {
+                    wrapped(msg("report.toVerify.why", ui("findings.verification.reason." + reason)), regular, 9,
+                            TEXT, MARGIN + 10, WIDTH - 10);
+                }
+                y -= 6;
+            }
+            if (list.size() > MAX_FINDINGS) {
+                paragraph(msg("report.findings.more", list.size() - MAX_FINDINGS), regular, 9, MUTED);
+            }
+        }
+
+        /** M21: CVEs excluded for one device (reason and note of the user). */
+        private void excluded() throws IOException {
+            if (data.exclusions().isEmpty()) {
+                return;
+            }
+            heading(msg("report.section.excluded"));
+            paragraph(msg("report.excluded.note"), regular, 9, MUTED);
+            for (ReportData.ExcludedCve x : data.exclusions()) {
+                ensure(30);
+                wrapped(msg("report.excluded.row", x.cveId(), x.deviceName(), x.deviceIp(),
+                        ui("findings.exclusion.reasons." + x.reason()), date(x.createdAt())), regular, 9.5f, TEXT,
+                        MARGIN + 10, WIDTH - 10);
+                wrapped(x.note(), regular, 9, MUTED, MARGIN + 20, WIDTH - 20);
+                y -= 4;
             }
         }
 

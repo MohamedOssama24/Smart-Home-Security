@@ -32,7 +32,7 @@ public class OverviewService {
 
     public record Security(Integer score, String riskLevel, String rating, boolean provisional, BigDecimal coverage,
             Integer scoreChange, Instant computedAt, String notComputedReason, Map<String, Integer> openFindings,
-            int kevFindings, int devices, Instant lastScanAt) {
+            int kevFindings, int devices, Instant lastScanAt, int toVerifyFindings) {
     }
 
     private final HomeService homes;
@@ -68,7 +68,8 @@ public class OverviewService {
                 security = new Security(r == null ? null : r.score(), r == null ? null : r.riskLevel(),
                         r == null ? null : r.rating(), r != null && r.provisional(), r == null ? null : r.coverage(),
                         r == null ? null : r.scoreChange(), r == null ? null : r.computedAt(), notComputed,
-                        f.bySeverity(), f.kev(), devices.getOrDefault(home.id(), 0), scans.get(home.id()));
+                        f.bySeverity(), f.kev(), devices.getOrDefault(home.id(), 0), scans.get(home.id()),
+                        f.toVerify());
             }
             out.add(new HomeOverview(home.id(), home.name(), home.customerId(), security));
         }

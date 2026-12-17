@@ -102,6 +102,7 @@ public class AgentJobService {
     private final HomeAssistantRepository homeAssistant;
     private final DeviceImageRepository images;
     private final PeopleRepository people;
+    private final com.shsc.control.ControlService control;
     private final ScanStateMachine stateMachine;
     private final ScanJobNotifier notifier;
     private final DeviceFingerprinter fingerprinter;
@@ -123,7 +124,8 @@ public class AgentJobService {
             AlertService alerts, JobSigner signer,
             AgentAuthService agentAuth, AuditLog audit,
             TransactionTemplate tx, JsonMapper json,
-            ShscProperties properties, Clock clock) {
+            ShscProperties properties, Clock clock, com.shsc.control.ControlService control) {
+        this.control = control;
         this.scans = scans;
         this.openPorts = openPorts;
         this.homeAssistant = homeAssistant;
@@ -151,7 +153,9 @@ public class AgentJobService {
         while (true) {
             agentAuth.requireHome(agent); // a revoked agent stops waiting with 401
             Optional<SignedJob> job = tx.execute(status -> scans.nextQueued(agent.agentId(), clock.instant())
-                    .map(this::sign));
+                    .map(this::sign)
+                    // messages to the devices (M25, ADR-084) travel as signed jobs on the same channel
+                    .or(() -> control.nextMessage(agent)));
             Duration left = Duration.between(clock.instant(), deadline);
             if (job.isPresent() || left.isNegative() || left.isZero()) {
                 return job;

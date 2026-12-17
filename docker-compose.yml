@@ -90,6 +90,8 @@ services:
     environment:
       SHSC_PUBLIC_HOST: ${SHSC_PUBLIC_HOST:-localhost}
       SHSC_TLS_SELF_SIGNED: ${SHSC_TLS_SELF_SIGNED:-false}
+      # extra names of the local-CA certificate, e.g. "IP:172.20.204.10,DNS:shsc.lan" (ADR-088)
+      SHSC_TLS_EXTRA_SANS: ${SHSC_TLS_EXTRA_SANS:-}
     ports:
       - "${SHSC_HTTP_PORT:-80}:80"
       - "${SHSC_HTTPS_PORT:-443}:443"

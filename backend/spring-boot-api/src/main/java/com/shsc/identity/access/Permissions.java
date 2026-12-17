@@ -23,8 +23,11 @@ public final class Permissions {
     public static final String SCAN_CREATE = "scan:create";
     public static final String DEVICE_READ = "device:read";
     public static final String DEVICE_CLASSIFY = "device:classify";
+    public static final String DEVICE_MESSAGE = "device:message";
     public static final String FINDING_READ = "finding:read";
     public static final String FINDING_TRIAGE = "finding:triage";
+    /** M21: exclude one CVE of one device, or reinstate it. */
+    public static final String VULNERABILITY_EXCLUDE = "vulnerability:exclude";
     public static final String REPORT_GENERATE = "report:generate";
     public static final String BILLING_MANAGE = "billing:manage";
     public static final String PERSON_READ = "person:read";

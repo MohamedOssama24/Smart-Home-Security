@@ -11,19 +11,19 @@ import { OverviewPage } from './overview.page';
 const SAFE: HomeOverview = {
   homeId: 'h1', name: 'Casa al mare', customerId: null,
   security: { score: 92, riskLevel: 'LOW', rating: 'EXCELLENT', provisional: false, coverage: 0.85, scoreChange: 4,
-    computedAt: '2026-11-18T09:00:00Z', notComputedReason: null, openFindings: { LOW: 1 }, kevFindings: 0, devices: 6,
+    computedAt: '2026-11-18T09:00:00Z', notComputedReason: null, openFindings: { LOW: 1 }, kevFindings: 0, toVerifyFindings: 0, devices: 6,
     lastScanAt: '2026-11-18T09:00:00Z' },
 };
 const RISKY: HomeOverview = {
   homeId: 'h2', name: 'Casa in città', customerId: null,
   security: { score: 38, riskLevel: 'CRITICAL', rating: 'CRITICAL', provisional: true, coverage: 0.5, scoreChange: -12,
     computedAt: '2026-11-18T08:00:00Z', notComputedReason: 'PORT_SCAN_REQUIRED',
-    openFindings: { CRITICAL: 1, HIGH: 2, MEDIUM: 1 }, kevFindings: 1, devices: 9, lastScanAt: '2026-11-18T10:00:00Z' },
+    openFindings: { CRITICAL: 1, HIGH: 2, MEDIUM: 1 }, kevFindings: 1, toVerifyFindings: 3, devices: 9, lastScanAt: '2026-11-18T10:00:00Z' },
 };
 const NEW: HomeOverview = {
   homeId: 'h3', name: 'Casa nuova', customerId: null,
   security: { score: null, riskLevel: null, rating: null, provisional: false, coverage: null, scoreChange: null,
-    computedAt: null, notComputedReason: null, openFindings: {}, kevFindings: 0, devices: 0, lastScanAt: null },
+    computedAt: null, notComputedReason: null, openFindings: {}, kevFindings: 0, toVerifyFindings: 0, devices: 0, lastScanAt: null },
 };
 const RESTRICTED: HomeOverview = { homeId: 'h4', name: 'Casa del cliente', customerId: 'c1', security: null };
 
@@ -57,6 +57,8 @@ describe('OverviewPage', () => {
     expect(el(risky, 'change')!.textContent).toContain('-12');
     expect(el(risky, 'findings')!.textContent).toContain('1 Critica');
     expect(el(risky, 'kev')!.textContent).toContain('1 KEV');
+    // M21: CVEs to verify are shown apart, never in the severity counts
+    expect(el(risky, 'to-verify')!.textContent).toContain('3');
     expect(el(el(page, 'home-h3')!, 'no-score')).not.toBeNull();
     expect(el(el(page, 'home-h4')!, 'restricted')).not.toBeNull();
     const summary = el(page, 'summary')!.textContent!;

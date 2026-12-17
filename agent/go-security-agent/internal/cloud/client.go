@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"shsc/agent/internal/buildinfo"
@@ -48,10 +49,36 @@ func IsCode(err error, code string) bool {
 type Client struct {
 	base *url.URL
 	http *http.Client
+	// serverExpiry is the earliest expiry (Unix seconds) of the last verified certificate
+	// chain of the backend, 0 before the first connection (ADR-088).
+	serverExpiry atomic.Int64
 }
 
-// New validates the API URL (https only) and prepares a verifying TLS client.
+// New validates the API URL (https only) and prepares a verifying TLS client. caFile may
+// hold several certificates (e.g. the previous and the new CA during a rotation, ADR-088).
 func New(apiURL, caFile string) (*Client, error) {
+	var pemData []byte
+	if caFile != "" {
+		data, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("read CA file: %w", err)
+		}
+		if len(data) == 0 {
+			return nil, fmt.Errorf("CA file %s contains no PEM certificate", caFile)
+		}
+		pemData = data
+	}
+	client, err := NewWithCAs(apiURL, pemData)
+	if err != nil && caFile != "" && errors.Is(err, errNoPEM) {
+		return nil, fmt.Errorf("CA file %s contains no PEM certificate", caFile)
+	}
+	return client, err
+}
+
+var errNoPEM = errors.New("no PEM certificate")
+
+// NewWithCAs is New with the extra trusted certificates given as PEM (nil: system roots only).
+func NewWithCAs(apiURL string, caPEM []byte) (*Client, error) {
 	base, err := url.Parse(strings.TrimRight(apiURL, "/"))
 	if err != nil || base.Host == "" {
 		return nil, fmt.Errorf("invalid API URL %q", apiURL)
@@ -63,22 +90,69 @@ func New(apiURL, caFile string) (*Client, error) {
 	if err != nil || roots == nil {
 		roots = x509.NewCertPool()
 	}
-	if caFile != "" {
-		pemData, err := os.ReadFile(caFile)
-		if err != nil {
-			return nil, fmt.Errorf("read CA file: %w", err)
-		}
-		if !roots.AppendCertsFromPEM(pemData) {
-			return nil, fmt.Errorf("CA file %s contains no PEM certificate", caFile)
-		}
+	if caPEM != nil && !roots.AppendCertsFromPEM(caPEM) {
+		return nil, errNoPEM
+	}
+	c := &Client{base: base}
+	tlsConfig := &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		RootCAs:    roots,
+		// runs after the standard verification, which is never skipped: it only records when
+		// the verified chain expires, so the agent can warn before it stops connecting
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			c.recordExpiry(cs.VerifiedChains)
+			return nil
+		},
 	}
 	transport := &http.Transport{
 		Proxy:               http.ProxyFromEnvironment,
-		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+		TLSClientConfig:     tlsConfig,
 		TLSHandshakeTimeout: 10 * time.Second,
 		IdleConnTimeout:     90 * time.Second,
 	}
-	return &Client{base: base, http: &http.Client{Transport: transport, Timeout: 30 * time.Second}}, nil
+	c.http = &http.Client{Transport: transport, Timeout: 30 * time.Second}
+	return c, nil
+}
+
+func (c *Client) recordExpiry(chains [][]*x509.Certificate) {
+	var earliest time.Time
+	for _, chain := range chains {
+		for _, cert := range chain {
+			if earliest.IsZero() || cert.NotAfter.Before(earliest) {
+				earliest = cert.NotAfter
+			}
+		}
+	}
+	if !earliest.IsZero() {
+		c.serverExpiry.Store(earliest.Unix())
+	}
+}
+
+// ServerCertificateExpiry returns when the backend certificate chain verified on the last
+// TLS connection expires (the earliest of the server certificate and its CAs); ok is false
+// before the first connection.
+func (c *Client) ServerCertificateExpiry() (expiry time.Time, ok bool) {
+	unix := c.serverExpiry.Load()
+	if unix == 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(unix, 0), true
+}
+
+// Probe opens a verified TLS connection to the backend and sends one unauthenticated
+// request: any HTTP answer proves that the certificate is trusted.
+func (c *Client) Probe(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.String()+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "shsc-agent/"+buildinfo.Get().Version)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
+	return resp.Body.Close()
 }
 
 // EnrollRequest is sent once, with the one-time enrollment token.

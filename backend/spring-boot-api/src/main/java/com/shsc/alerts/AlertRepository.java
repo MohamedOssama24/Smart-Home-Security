@@ -43,6 +43,9 @@ public class AlertRepository {
             String titleKey, String paramsJson, String severity, String type) {
     }
 
+    public record ServiceCveToVerify(SevereFinding finding, boolean kev) {
+    }
+
     public record NewDevice(UUID id, String name, String ip) {
     }
 
@@ -229,6 +232,24 @@ public class AlertRepository {
                   AND f.severity IN ('HIGH', 'CRITICAL')
                 ORDER BY f.id""")
                 .param("home", homeId).param("scan", scanId).query((rs, n) -> severe(rs)).list();
+    }
+
+    /**
+     * Open service CVEs to verify (rule cve.version-match: one finding per CVE) seen by this scan, and
+     * whether the CVE is in the KEV catalog now (ADR-091). A CVE excluded by the user is not OPEN.
+     */
+    public List<ServiceCveToVerify> serviceCvesToVerifySeen(UUID homeId, UUID scanId) {
+        return jdbc.sql("""
+                SELECT f.id, f.device_id, coalesce(d.hostname, host(d.current_ip)) AS device_name,
+                    host(d.current_ip) AS device_ip, f.rule_id, f.title_key, f.params::text AS params, f.severity,
+                    f.finding_type, (k.cve_id IS NOT NULL) AS kev
+                FROM findings f JOIN devices d ON d.id = f.device_id
+                LEFT JOIN vulnerability_kev k ON k.cve_id = f.cve_id
+                WHERE f.home_id = :home AND f.last_scan_id = :scan AND f.status = 'OPEN'
+                  AND f.finding_type = 'VULNERABILITY_TO_VERIFY' AND f.rule_id = 'cve.version-match'
+                ORDER BY f.id""")
+                .param("home", homeId).param("scan", scanId)
+                .query((rs, n) -> new ServiceCveToVerify(severe(rs), rs.getBoolean("kev"))).list();
     }
 
     /** Findings the analysis of this scan resolved (resolved_at is the completion instant). */

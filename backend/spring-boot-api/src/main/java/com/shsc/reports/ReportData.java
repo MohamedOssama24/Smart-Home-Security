@@ -29,7 +29,22 @@ public record ReportData(
         int hostsAnalyzed,
         List<Finding> findings,
         List<Device> devices,
-        String brandName) {
+        String brandName,
+        List<ExcludedCve> exclusions) {
+
+    public ReportData {
+        exclusions = exclusions == null ? List.of() : List.copyOf(exclusions);
+    }
+
+    /** Without CVE exclusions (before M21). */
+    public ReportData(UUID reportId, String locale, String homeName, ZoneId zone, Instant generatedAt,
+            String scanProfile, Instant scanCompletedAt, Integer score, String riskLevel, String rating,
+            String notComputedReason, Double coverage, boolean provisional, int hostsDiscovered, int hostsAnalyzed,
+            List<Finding> findings, List<Device> devices, String brandName) {
+        this(reportId, locale, homeName, zone, generatedAt, scanProfile, scanCompletedAt, score, riskLevel, rating,
+                notComputedReason, coverage, provisional, hostsDiscovered, hostsAnalyzed, findings, devices, brandName,
+                List.of());
+    }
 
     /** Without white label (brandName null). */
     public ReportData(UUID reportId, String locale, String homeName, ZoneId zone, Instant generatedAt,
@@ -46,5 +61,10 @@ public record ReportData(
     }
 
     public record Device(String name, String ip, String category, String manufacturer) {
+    }
+
+    /** An active exclusion of one CVE on one device (M21): shown apart, never in the score. */
+    public record ExcludedCve(String cveId, String deviceName, String deviceIp, String reason, String note,
+            Instant createdAt) {
     }
 }

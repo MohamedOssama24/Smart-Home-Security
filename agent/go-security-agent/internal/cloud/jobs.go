@@ -71,13 +71,19 @@ type PortResult struct {
 
 // GatewayDevice is a device known to Home Assistant (it may have no IP: Zigbee, Z-Wave...).
 type GatewayDevice struct {
-	Name         string   `json:"name,omitempty"`
-	Manufacturer string   `json:"manufacturer,omitempty"`
-	Model        string   `json:"model,omitempty"`
-	SWVersion    string   `json:"swVersion,omitempty"`
-	Protocol     string   `json:"protocol"`
-	MACs         []string `json:"macs"`
-	Entities     int      `json:"entities"`
+	Name          string   `json:"name,omitempty"`
+	Manufacturer  string   `json:"manufacturer,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	SWVersion     string   `json:"swVersion,omitempty"`
+	Protocol      string   `json:"protocol"`
+	MACs          []string `json:"macs"`
+	Entities      int      `json:"entities"`
+	Domains       []string `json:"domains,omitempty"`
+	NotifyService string   `json:"notifyService,omitempty"`
+	IPs           []string `json:"ips,omitempty"`
+	// ADR-086: how the notify target is tied to the device, and the id of the device in Home Assistant
+	NotifyEvidence string `json:"notifyEvidence,omitempty"`
+	HADeviceID     string `json:"haDeviceId,omitempty"`
 }
 
 // HomeAssistant is the read-only inventory of the owner's Home Assistant (never the token).
@@ -173,4 +179,14 @@ func (c *Client) Complete(ctx context.Context, accessToken, scanID string, done 
 
 func scanPath(scanID, action string) string {
 	return "/api/v1/agent/scans/" + url.PathEscape(scanID) + "/" + action
+}
+
+// MessageResult reports the outcome of a device message (M25): SENT or FAILED with a code.
+func (c *Client) MessageResult(ctx context.Context, accessToken, messageID, status, errorCode string) error {
+	body := map[string]string{"status": status}
+	if errorCode != "" {
+		body["errorCode"] = errorCode
+	}
+	return c.do(ctx, http.MethodPost, "/api/v1/agent/messages/"+url.PathEscape(messageID)+"/result", accessToken,
+		body, nil)
 }

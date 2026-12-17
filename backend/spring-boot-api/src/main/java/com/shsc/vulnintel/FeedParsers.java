@@ -148,9 +148,11 @@ final class FeedParsers {
                 continue; // "vulnerable unless ...": never matched automatically
             }
             boolean configAnd = "AND".equalsIgnoreCase(text(config.path("operator"))) || nodes.size() > 1;
+            List<String> platforms = configAnd ? platforms(nodes) : List.of();
             for (JsonNode node : nodes) {
                 JsonNode matches = node.path("cpeMatch");
                 boolean nodeAnd = "AND".equalsIgnoreCase(text(node.path("operator"))) && matches.size() > 1;
+                List<String> nodePlatforms = configAnd ? platforms : nodeAnd ? platforms(List.of(node)) : List.of();
                 for (JsonNode m : matches) {
                     if (!m.path("vulnerable").asBoolean(false)) {
                         continue;
@@ -159,12 +161,54 @@ final class FeedParsers {
                             text(m.path("versionStartExcluding")), text(m.path("versionEndIncluding")),
                             text(m.path("versionEndExcluding")), configAnd || nodeAnd);
                     if (parsed != null && products.contains(new CpeProduct(parsed.vendor(), parsed.product()))) {
-                        out.add(parsed);
+                        out.add(withPlatforms(parsed, nodePlatforms));
                     }
                 }
             }
         }
         return List.copyOf(out);
+    }
+
+    private static final java.util.regex.Pattern PLATFORM = java.util.regex.Pattern
+            .compile("[a-z0-9_.\\-]{1,64}:[a-z0-9_.\\-]{1,64}");
+    private static final int MAX_PLATFORMS = 31;
+
+    /**
+     * Platform components of an AND configuration (M21): vendor:product of its non-vulnerable
+     * criteria (e.g. the hardware a vulnerable firmware runs on). A component that cannot be stored
+     * (unusual characters, too many) becomes "*": the platform is then unknown, never matched.
+     */
+    static List<String> platforms(Iterable<JsonNode> nodes) {
+        Set<String> out = new LinkedHashSet<>();
+        boolean unknown = false;
+        for (JsonNode node : nodes) {
+            for (JsonNode m : node.path("cpeMatch")) {
+                if (m.path("vulnerable").asBoolean(false)) {
+                    continue;
+                }
+                CpeMatch parsed = cpe(text(m.path("criteria")), null, null, null, null, false);
+                if (parsed == null) {
+                    unknown = true;
+                    continue;
+                }
+                String name = parsed.vendor() + ":" + parsed.product();
+                if (PLATFORM.matcher(name).matches() && out.size() < MAX_PLATFORMS) {
+                    out.add(name);
+                } else {
+                    unknown = true;
+                }
+            }
+        }
+        if (unknown) {
+            out.add(VulnerabilityRepository.UNKNOWN_PLATFORM);
+        }
+        return List.copyOf(out);
+    }
+
+    private static CpeMatch withPlatforms(CpeMatch m, List<String> platforms) {
+        return platforms.isEmpty() ? m : new CpeMatch(m.cpe23(), m.part(), m.vendor(), m.product(), m.version(),
+                m.update(), m.startIncluding(), m.startExcluding(), m.endIncluding(), m.endExcluding(),
+                m.requiresPlatform(), platforms);
     }
 
     /** Splits a CPE 2.3 formatted string (":" may be escaped with "\"). */

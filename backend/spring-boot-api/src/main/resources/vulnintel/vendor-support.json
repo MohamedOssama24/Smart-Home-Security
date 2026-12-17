@@ -1,0 +1,24 @@
+{
+  "version": "2026.11-1",
+  "description": "Curated support and security pages of the vendors, by NVD vendor name (M21, docs/32-CVE.md section 7). HTTPS only; the host must be one of the vendor's own domains (checked at start). Reviewed by hand: links must be re-checked before each release, never generated or fetched automatically.",
+  "vendors": [
+    { "vendor": "openbsd", "name": "OpenSSH", "url": "https://www.openssh.com/security.html", "domains": ["openssh.com"] },
+    { "vendor": "dropbear_ssh_project", "name": "Dropbear SSH", "url": "https://matt.ucc.asn.au/dropbear/dropbear.html", "domains": ["matt.ucc.asn.au"] },
+    { "vendor": "lighttpd", "name": "lighttpd", "url": "https://www.lighttpd.net/", "domains": ["lighttpd.net"] },
+    { "vendor": "f5", "name": "nginx", "url": "https://nginx.org/en/security_advisories.html", "domains": ["nginx.org"] },
+    { "vendor": "nginx", "name": "nginx", "url": "https://nginx.org/en/security_advisories.html", "domains": ["nginx.org"] },
+    { "vendor": "apache", "name": "Apache HTTP Server", "url": "https://httpd.apache.org/security/vulnerabilities_24.html", "domains": ["apache.org"] },
+    { "vendor": "microsoft", "name": "Microsoft", "url": "https://msrc.microsoft.com/update-guide", "domains": ["microsoft.com"] },
+    { "vendor": "tp-link", "name": "TP-Link", "url": "https://www.tp-link.com/support/download/", "domains": ["tp-link.com"] },
+    { "vendor": "netgear", "name": "NETGEAR", "url": "https://www.netgear.com/support/", "domains": ["netgear.com"] },
+    { "vendor": "dlink", "name": "D-Link", "url": "https://support.dlink.com/", "domains": ["dlink.com"] },
+    { "vendor": "asus", "name": "ASUS", "url": "https://www.asus.com/support/", "domains": ["asus.com"] },
+    { "vendor": "hikvision", "name": "Hikvision", "url": "https://www.hikvision.com/en/support/cybersecurity/", "domains": ["hikvision.com"] },
+    { "vendor": "synology", "name": "Synology", "url": "https://www.synology.com/security/advisory", "domains": ["synology.com"] },
+    { "vendor": "qnap", "name": "QNAP", "url": "https://www.qnap.com/en/security-advisories", "domains": ["qnap.com"] },
+    { "vendor": "zyxel", "name": "Zyxel", "url": "https://www.zyxel.com/global/en/support/security-advisories", "domains": ["zyxel.com"] },
+    { "vendor": "avm", "name": "AVM (FRITZ!)", "url": "https://en.avm.de/service/current-security-notifications/", "domains": ["avm.de"] },
+    { "vendor": "ui", "name": "Ubiquiti", "url": "https://www.ui.com/download", "domains": ["ui.com"] },
+    { "vendor": "mikrotik", "name": "MikroTik", "url": "https://mikrotik.com/download", "domains": ["mikrotik.com"] }
+  ]
+}

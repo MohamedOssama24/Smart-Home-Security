@@ -246,3 +246,21 @@ func TestBannerIdentification(t *testing.T) {
 		t.Fatalf("clean: %d bytes", len(got))
 	}
 }
+
+// ADR-090: the full banner, distribution suffix included, reaches the backend in the evidence;
+// product and version are the upstream ones (the backend decides they are never enough to confirm).
+func TestBannerKeepsDistributionSuffix(t *testing.T) {
+	for banner, want := range map[string][3]string{
+		"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\r\n": {"OpenSSH", "9.6p1", "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5"},
+		"SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3\r\n":   {"OpenSSH", "9.2p1", "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3"},
+		"SSH-2.0-OpenSSH_9.7\r\n":                      {"OpenSSH", "9.7", "SSH-2.0-OpenSSH_9.7"},
+		"SSH-2.0-OpenSSH_for_Windows_8.1\r\n":          {"OpenSSH", "for_Windows_8.1", "SSH-2.0-OpenSSH_for_Windows_8.1"},
+		"SSH-2.0-OpenSSH\r\n":                          {"OpenSSH", "", "SSH-2.0-OpenSSH"},
+	} {
+		s := identifyBanner("", []byte(banner))
+		b, _ := s.Evidence["banner"].(string)
+		if s.Product != want[0] || s.Version != want[1] || strings.TrimSpace(b) != want[2] {
+			t.Errorf("%q: got %q %q %q", banner, s.Product, s.Version, b)
+		}
+	}
+}

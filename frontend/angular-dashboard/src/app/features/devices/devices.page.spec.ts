@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { Device } from '../../core/devices/devices.api';
 import { Person } from '../../core/people/people.api';
+import { DeviceCapabilities } from '../../core/control/control.api';
 import { ME } from '../../testing/auth-fixtures';
 import { nextRequest, settle } from '../../testing/http';
 import { translocoTesting } from '../../testing/transloco-testing';
@@ -34,7 +35,8 @@ const OLD_PHONE: Device = { ...PHONE, id: 'd3', mac: 'da:a1:19:00:60:31', probab
 describe('DevicesPage', () => {
   let http: HttpTestingController;
 
-  async function setup(permissions = [...ME.permissions, 'device:read', 'device:classify'], people: Person[] = []) {
+  async function setup(permissions = [...ME.permissions, 'device:read', 'device:classify'], people: Person[] = [],
+    caps: DeviceCapabilities[] = []) {
     await TestBed.configureTestingModule({
       imports: [DevicesPage, translocoTesting()],
       providers: [
@@ -53,6 +55,8 @@ describe('DevicesPage', () => {
     if (permissions.includes('person:read')) {
       (await nextRequest(http, '/api/v1/homes/h1/people')).flush(people);
     }
+    (await nextRequest(http, '/api/v1/homes/h1/device-capabilities')).flush(caps);
+    (await nextRequest(http, '/api/v1/homes/h1/messages')).flush([]);
     await settle();
     fixture.detectChanges();
     return fixture;
@@ -382,5 +386,103 @@ describe('DevicesPage', () => {
     const fixture = await setup();
     expect(el(fixture.nativeElement, 'people-d1')).toBeNull();
     expect(el(fixture.nativeElement, 'home-people')).toBeNull();
+  });
+  // [MOCK] capabilities (M25): the phone shows messages through Home Assistant, the printer cannot
+  const PHONE_CAPS: DeviceCapabilities = {
+    deviceId: "d2", deviceName: "Mock-Phone", category: "SMARTPHONE", homeAssistantName: "Pixel 7",
+    link: { id: "l1", haDeviceId: "mock-ha-phone", kind: "IP", source: "AUTOMATIC", status: "VERIFIED", reason: null,
+      evidence: "192.168.60.32", originScanId: "s1", lastScanId: "s2", verifiedAt: "2026-11-20T10:00:00Z",
+      updatedAt: "2026-11-20T10:00:00Z" },
+    read: { status: "SUPPORTED", channels: ["HOME_ASSISTANT", "MDNS"] },
+    command: { status: "NOT_SUPPORTED", channels: [], domains: [], executable: false, reason: "NO_CONTROLLABLE_ENTITIES", alternatives: [] },
+    message: { status: "SUPPORTED", channel: "HOME_ASSISTANT_NOTIFY", target: "mobile_app_pixel_7", link: "IP", reason: null, alternatives: [] },
+  };
+  const PRINTER_CAPS: DeviceCapabilities = {
+    deviceId: "d1", deviceName: "Mock-Printer", category: "PRINTER", homeAssistantName: null, link: null,
+    read: { status: "NOT_SUPPORTED", channels: [] },
+    command: { status: "NOT_SUPPORTED", channels: [], domains: [], executable: false, reason: "NOT_IN_HOME_ASSISTANT", alternatives: ["ADD_TO_HOME_ASSISTANT"] },
+    message: { status: "NOT_SUPPORTED", channel: null, target: null, link: null, reason: "NOT_IN_HOME_ASSISTANT", alternatives: ["OWNER_NOTIFICATION"] },
+  };
+
+  it("shows what each device supports and sends a message only after explicit confirmation", async () => {
+    const fixture = await setup([...ME.permissions, "device:read", "device:message"], [], [PRINTER_CAPS, PHONE_CAPS]);
+    const page = fixture.nativeElement as HTMLElement;
+    expect(el(page, "caps-d2")!.textContent).toContain("Messaggi");
+
+    await open(fixture, PRINTER, PRINTER);
+    expect(el(page, "message-form")).toBeNull();
+    expect(el(page, "message-unsupported")!.textContent).toContain("Ricevi tu l");
+
+    await open(fixture, PHONE, PHONE);
+    expect(el(page, "device-capabilities")!.textContent).toContain("notify.mobile_app_pixel_7");
+    const text = el(page, "message-text") as HTMLTextAreaElement;
+    text.value = "Cena pronta";
+    text.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    expect((el(page, "message-send") as HTMLButtonElement).disabled).toBe(true);
+    el(page, "message-confirm")!.click();
+    fixture.detectChanges();
+    expect((el(page, "message-send") as HTMLButtonElement).disabled).toBe(false);
+    el(page, "message-send")!.click();
+    const send = await nextRequest(http, "/api/v1/devices/d2/messages");
+    expect(send.request.body).toEqual({ title: null, message: "Cena pronta", confirm: true });
+    send.flush({ id: "m1", deviceId: "d2", deviceName: "Mock-Phone", broadcastId: null, channel: "HOME_ASSISTANT_NOTIFY",
+      target: "mobile_app_pixel_7", title: null, message: "Cena pronta", status: "QUEUED", errorCode: null,
+      createdAt: "2026-11-20T10:00:00Z", completedAt: null });
+    await settle();
+    fixture.detectChanges();
+    expect(el(page, "message-queued")).not.toBeNull();
+  });
+
+  it("shows the state of the link and lets the user confirm it with an explicit confirmation", async () => {
+    const probable: DeviceCapabilities = {
+      ...PHONE_CAPS,
+      link: { ...PHONE_CAPS.link!, status: "PROBABLE", verifiedAt: null },
+      message: { ...PHONE_CAPS.message, status: "NOT_SUPPORTED", channel: null, target: null, reason: "LINK_PROBABLE" },
+    };
+    const fixture = await setup([...ME.permissions, "device:read", "device:classify"], [], [PRINTER_CAPS, probable]);
+    const page = fixture.nativeElement as HTMLElement;
+    await open(fixture, PHONE, PHONE);
+    expect(el(page, "link-status")!.textContent).toContain("Probabile");
+    expect(el(page, "link-state")!.textContent).toContain("192.168.60.32");
+    expect(el(page, "message-unsupported")).not.toBeNull();
+    expect((el(page, "link-confirm") as HTMLButtonElement).disabled).toBe(true);
+    el(page, "link-confirm-box")!.click();
+    fixture.detectChanges();
+    el(page, "link-confirm")!.click();
+    const confirm = await nextRequest(http, "/api/v1/device-links/l1/confirm");
+    expect(confirm.request.body).toEqual({ confirm: true });
+    confirm.flush({ ...probable.link, status: "VERIFIED", source: "USER" });
+    await settle();
+    (await nextRequest(http, "/api/v1/homes/h1/device-capabilities")).flush([PRINTER_CAPS, PHONE_CAPS]);
+    await settle();
+    fixture.detectChanges();
+    expect(el(page, "link-status")!.textContent).toContain("Verificato");
+  });
+
+  it("previews the recipients of an alert to all and sends it only when confirmed", async () => {
+    const fixture = await setup([...ME.permissions, "device:read", "device:message"], [], [PRINTER_CAPS, PHONE_CAPS]);
+    const page = fixture.nativeElement as HTMLElement;
+    const text = el(page, "broadcast-text") as HTMLTextAreaElement;
+    text.value = "Uscita alle 8";
+    text.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    el(page, "broadcast-preview")!.click();
+    const preview = await nextRequest(http, "/api/v1/homes/h1/messages/preview");
+    preview.flush({ recipients: [PHONE_CAPS], excluded: [PRINTER_CAPS], previewToken: "tok", title: null, message: "Uscita alle 8" });
+    await settle();
+    fixture.detectChanges();
+    expect(el(page, "broadcast-recipients")!.textContent).toContain("Mock-Phone");
+    expect(el(page, "broadcast-excluded")!.textContent).toContain("Mock-Printer");
+    expect((el(page, "broadcast-send") as HTMLButtonElement).disabled).toBe(true);
+    el(page, "broadcast-confirm")!.click();
+    fixture.detectChanges();
+    el(page, "broadcast-send")!.click();
+    const send = await nextRequest(http, "/api/v1/homes/h1/messages/broadcast");
+    expect(send.request.body).toEqual({ title: null, message: "Uscita alle 8", previewToken: "tok", confirm: true });
+    send.flush({ broadcastId: "b1", messages: [] });
+    await settle();
+    (await nextRequest(http, "/api/v1/homes/h1/messages")).flush([]);
+    await settle();
   });
 });

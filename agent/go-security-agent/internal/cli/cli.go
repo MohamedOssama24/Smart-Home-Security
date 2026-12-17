@@ -41,10 +41,12 @@ Commands:
   diagnose    Show capabilities, network interfaces, local queue and backend connectivity
   status      Authenticate with the backend and show the agent/home binding
   rotate-key  Replace the agent key (the old key stops working immediately)
+  trust       Add or list the extra CA certificates trusted for the backend (add-ca | list)
   router      Configure the read-only router integrations (TR-064, SNMP) with your credentials
   homeassistant  Configure the read-only Home Assistant integration with your long-lived token
   directory      Configure the read-only Active Directory logons integration (who uses which IP)
   sophos         Configure the passive Sophos Firewall syslog integration (who uses which IP)
+  messages       Enable or disable the messages shown on the devices (disabled by default)
   version     Print version information (use --json for machine-readable output)
   help        Show this help
 
@@ -75,6 +77,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runStatus(args[1:], stdout, stderr)
 	case "rotate-key":
 		return runRotate(args[1:], stdout, stderr)
+	case "trust":
+		return runTrust(args[1:], stdout, stderr)
 	case "version":
 		return runVersion(args[1:], stdout, stderr)
 	case "router":
@@ -83,6 +87,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDirectory(args[1:], stdout, stderr)
 	case "sophos":
 		return runSophos(args[1:], stdout, stderr)
+	case "messages":
+		return runMessages(args[1:], stdout, stderr)
 	case "homeassistant":
 		return runHomeAssistant(args[1:], stdout, stderr)
 	case "help", "-h", "--help":

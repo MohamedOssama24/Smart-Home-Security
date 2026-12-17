@@ -22,6 +22,7 @@ import com.shsc.alerts.AlertRepository.NewDevice;
 import com.shsc.alerts.AlertRepository.Preference;
 import com.shsc.alerts.AlertRepository.Raised;
 import com.shsc.alerts.AlertRepository.Recipient;
+import com.shsc.alerts.AlertRepository.ServiceCveToVerify;
 import com.shsc.alerts.AlertRepository.SevereFinding;
 import com.shsc.alerts.AlertRepository.SnapshotScore;
 import com.shsc.alerts.AlertType.Channel;
@@ -53,6 +54,8 @@ public class AlertService {
     public static final int MAX_DEVICE_ALERTS = 10;
     private static final int MAX_INBOX = 200;
     private static final List<String> LEVELS = List.of("LOW", "MEDIUM", "HIGH", "CRITICAL");
+    /** M21 (ADR-089): CVE findings that could not be confirmed raise no NEW_FINDING (KEV: ADR-091). */
+    private static final String TO_VERIFY = "VULNERABILITY_TO_VERIFY";
 
     public record Preferences(List<Preference> items) {
     }
@@ -82,12 +85,22 @@ public class AlertService {
     public void onScanCompleted(Scan scan, UUID snapshotId, Instant now) {
         alerts.resolve(scanFailedKey(scan.homeId()), now);
         for (SevereFinding f : alerts.severeFindingsSeen(scan.homeId(), scan.id())) {
+            if (TO_VERIFY.equals(f.type())) {
+                // M21: a CVE to verify is not news (weight 0); an alert raised before M21 is closed
+                alerts.resolve(findingKey(f.id()), now);
+                continue;
+            }
             raise(scan.tenantId(), scan.homeId(), f.deviceId(), AlertType.NEW_FINDING, severity(f.severity()),
                     findingKey(f.id()), finding(f, scan.id()), now);
         }
+        for (ServiceCveToVerify c : alerts.serviceCvesToVerifySeen(scan.homeId(), scan.id())) {
+            kevToVerify(scan, c, now);
+        }
         for (SevereFinding f : alerts.resolvedAt(scan.homeId(), now)) {
             // only findings that had raised an alert: resolving a LOW finding is not news
-            if (alerts.resolve(findingKey(f.id()), now)) {
+            boolean alerted = alerts.resolve(findingKey(f.id()), now);
+            alerted |= alerts.resolve(kevKey(f.id()), now);
+            if (alerted) {
                 raise(scan.tenantId(), scan.homeId(), f.deviceId(), AlertType.FINDING_RESOLVED, "INFO",
                         "resolved:" + f.id() + ":" + scan.id(), finding(f, scan.id()), now);
             }
@@ -98,6 +111,27 @@ public class AlertService {
         if (alerts.completedBefore(scan.homeId(), scan.id())) {
             newDevices(scan, alerts.devicesFirstSeen(scan.homeId(), scan.id()), now);
         }
+    }
+
+    /**
+     * ADR-091: a service CVE to verify that attackers are known to exploit (CISA KEV) raises a
+     * priority alert of its own type and key: never NEW_FINDING, never presented as confirmed, no
+     * effect on the risk score. One alert per finding (= device and CVE), repeated scans add
+     * occurrences; closed when the CVE leaves the KEV catalog, the finding is resolved or the user
+     * excludes it / accepts the risk.
+     */
+    private void kevToVerify(Scan scan, ServiceCveToVerify c, Instant now) {
+        SevereFinding f = c.finding();
+        if (!c.kev()) {
+            alerts.resolve(kevKey(f.id()), now);
+            return;
+        }
+        Map<String, Object> payload = finding(f, scan.id());
+        payload.put("verification", "TO_VERIFY");
+        payload.put("knownExploited", true);
+        String severity = "CRITICAL".equals(f.severity()) ? "CRITICAL" : "HIGH"; // priority: at least HIGH
+        raise(scan.tenantId(), scan.homeId(), f.deviceId(), AlertType.KEV_TO_VERIFY, severity, kevKey(f.id()),
+                payload, now);
     }
 
     private void scoreChanged(Scan scan, SnapshotScore s, Instant now) {
@@ -159,10 +193,14 @@ public class AlertService {
                 payload, now);
     }
 
-    /** A finding marked false positive / accepted risk no longer needs its alert. */
+    /**
+     * A finding marked false positive / accepted risk (also by the exclusion of its CVE) no longer
+     * needs its alerts.
+     */
     public void onFindingTriaged(UUID findingId, String status, Instant now) {
         if ("FALSE_POSITIVE".equals(status) || "ACCEPTED_RISK".equals(status)) {
             alerts.resolve(findingKey(findingId), now);
+            alerts.resolve(kevKey(findingId), now);
         }
     }
 
@@ -338,6 +376,11 @@ public class AlertService {
 
     static String findingKey(UUID findingId) {
         return "finding:" + findingId;
+    }
+
+    /** Not "finding:": an open NEW_FINDING of the same finding (before M21) must not absorb it. */
+    static String kevKey(UUID findingId) {
+        return "kev-to-verify:" + findingId;
     }
 
     static String scanFailedKey(UUID homeId) {

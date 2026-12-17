@@ -2,6 +2,7 @@ package com.shsc.alerts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -34,6 +35,9 @@ import com.shsc.support.TestAccounts.Account;
 import com.shsc.support.TestAgents;
 import com.shsc.support.TestAgents.EnrolledAgent;
 import com.shsc.shared.persistence.TenantScope;
+import com.shsc.vulnintel.VulnerabilityRepository;
+import com.shsc.vulnintel.VulnerabilityRepository.CpeMatch;
+import com.shsc.vulnintel.VulnerabilityRepository.Cve;
 
 import tools.jackson.databind.JsonNode;
 
@@ -62,6 +66,9 @@ class AlertsReportsTest extends IntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private VulnerabilityRepository vulnerabilities;
 
     private record Ready(Account owner, String home, EnrolledAgent agent) {
     }
@@ -265,6 +272,69 @@ class AlertsReportsTest extends IntegrationTest {
         assertThat(offline.get(0).get("occurrences").asInt()).isEqualTo(1);
         assertThat(heartbeat(r.agent()).status()).isEqualTo(200);
         assertThat(alerts(r.owner(), "AGENT_OFFLINE").get(0).get("resolvedAt").isNull()).isFalse();
+    }
+
+    private static Map<String, Object> ssh(String version) {
+        Map<String, Object> service = new HashMap<>(Map.of("name", "ssh", "status", "CONFIRMED", "confidence", "HIGH",
+                "product", "OpenSSH", "version", version, "evidence", Map.of("banner", "SSH-2.0-OpenSSH_" + version)));
+        return Map.of("ip", IP1, "protocol", "TCP", "port", 22, "state", "OPEN", "reason", "syn-ack",
+                "observedAt", Instant.now().toString(), "service", service);
+    }
+
+    @Test
+    void kevServiceCveToVerifyRaisesOnePriorityAlertWithoutScoreAndRespectsTheExclusion() throws Exception {
+        // [MOCK] CVE of OpenSSH 6.6p1 (MEDIUM, so no NEW_FINDING anyway) in the shared mirror and in the KEV catalog
+        String cve = "CVE-2099-7301";
+        tx.executeWithoutResult(s -> {
+            vulnerabilities.upsert(new Cve(cve, Instant.parse("2099-01-01T00:00:00Z"),
+                    Instant.parse("2099-01-02T00:00:00Z"), "MOCK vulnerability", "3.1", new BigDecimal("5.3"),
+                    "CVSS:3.1/MOCK", "MEDIUM", List.of(), "[]", "Analyzed",
+                    List.of(new CpeMatch("cpe:2.3:a:openbsd:openssh:6.6:p1:*:*:*:*:*:*", "a", "openbsd", "openssh",
+                            "6.6", "p1", null, null, null, null, false))), Instant.now());
+            jdbc.sql("""
+                    INSERT INTO vulnerability_kev (cve_id, vendor, product, name, date_added, synced_at)
+                    VALUES (:cve, 'MOCK', 'MOCK', 'MOCK', current_date, now()) ON CONFLICT (cve_id) DO NOTHING""")
+                    .param("cve", cve).update();
+        });
+        Ready r = ready("Casa KEV MOCK");
+
+        // 1. the CVE is to verify (banner only): one KEV_TO_VERIFY alert, HIGH, no NEW_FINDING, no score effect
+        scan(r, List.of(IP1), List.of(ssh("6.6p1")));
+        List<JsonNode> kev = alerts(r.owner(), "KEV_TO_VERIFY");
+        assertThat(kev).hasSize(1);
+        JsonNode alert = kev.get(0);
+        assertThat(alert.get("severity").asString()).isEqualTo("HIGH");
+        assertThat(alert.get("payload").get("params").get("cve").asString()).isEqualTo(cve);
+        assertThat(alert.get("payload").get("findingType").asString()).isEqualTo("VULNERABILITY_TO_VERIFY");
+        assertThat(alert.get("payload").get("verification").asString()).isEqualTo("TO_VERIFY");
+        assertThat(alerts(r.owner(), "NEW_FINDING")).isEmpty();
+        Response risk = r.owner().api().get("/api/v1/homes/" + r.home() + "/risk");
+        assertThat(risk.status()).as(risk.body()).isEqualTo(200);
+        assertThat(risk.json().get("current").get("breakdown").toString()).doesNotContain(cve);
+        String email = r.owner().email();
+        jobs.dispatchEmails();
+        assertThat(mailbox().messagesTo(email)).anySatisfy(m -> {
+            assertThat(m.getSubject()).contains("Vulnerabilità sfruttata attivamente, da verificare: " + cve);
+            assertThat(m.getText()).contains("Non è confermata");
+        });
+
+        // 2. seen again: the same alert with one more occurrence (no duplicate)
+        scan(r, List.of(IP1), List.of(ssh("6.6p1")));
+        kev = alerts(r.owner(), "KEV_TO_VERIFY");
+        assertThat(kev).hasSize(1);
+        assertThat(kev.get(0).get("id").asString()).isEqualTo(alert.get("id").asString());
+        assertThat(kev.get(0).get("occurrences").asInt()).isEqualTo(2);
+
+        // 3. the user excludes the CVE (backport): the alert is resolved and a new scan raises none
+        Response excluded = r.owner().api().post("/api/v1/devices/" + alert.get("deviceId").asString()
+                + "/vulnerabilities/" + cve + "/exclusion",
+                Map.of("reason", "VENDOR_PATCHED", "note", "MOCK: backport della distribuzione"));
+        assertThat(excluded.status()).as(excluded.body()).isEqualTo(201);
+        assertThat(alerts(r.owner(), "KEV_TO_VERIFY").get(0).get("resolvedAt").isNull()).isFalse();
+        scan(r, List.of(IP1), List.of(ssh("6.6p1")));
+        kev = alerts(r.owner(), "KEV_TO_VERIFY");
+        assertThat(kev).hasSize(1);
+        assertThat(kev.get(0).get("resolvedAt").isNull()).isFalse();
     }
 
     @Test

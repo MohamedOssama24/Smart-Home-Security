@@ -163,7 +163,8 @@ class RiskScoreTest extends IntegrationTest {
         assertThat(telnetDeduction).as(breakdown.toString()).isNotNull();
         assertThat(telnetDeduction.get("factors").get("base").asDouble()).isEqualTo(15.0);
         assertThat(telnetDeduction.get("value").asDouble()).isPositive();
-        assertThat(breakdown.toString()).contains("CVE-2099-1101");
+        // ADR-090: the CVE of the SSH banner is to verify: listed, but weight 0 in the score
+        assertThat(breakdown.toString()).doesNotContain("CVE-2099-1101");
         assertThat(current.get("topDevices").get(0).get("ip").asString()).isEqualTo(IP);
         int firstScore = current.get("score").asInt();
 
@@ -203,8 +204,10 @@ class RiskScoreTest extends IntegrationTest {
         assertThat(current.get("score").asInt()).isGreaterThan(secondScore);
         assertThat(current.get("breakdown").get("excluded").get(0).get("findingId").asString()).isEqualTo(alt);
         assertThat(statuses(current.get("delta").get("removedFindings"))).containsExactly("FALSE_POSITIVE");
-        // ACKNOWLEDGED → OPEN of a counted finding does not change the score: no snapshot
-        String sshCve = current.get("breakdown").get("deductions").get(0).get("findingId").asString();
+        // ACKNOWLEDGED of a finding that does not change the score (the SSH CVE, to verify: weight 0): no snapshot
+        String sshCve = cves.json().get(0).get("findingId").asString();
+        assertThat(cves.json().get(0).get("verification").asString()).isEqualTo("TO_VERIFY");
+        assertThat(cves.json().get(0).get("verificationReason").asString()).isEqualTo("SERVICE_BANNER_ONLY");
         assertThat(r.owner().api().patch("/api/v1/findings/" + sshCve + "/status",
                 Map.of("status", "ACKNOWLEDGED", "reason", "MOCK: aggiornamento pianificato")).status())
                 .isEqualTo(200);
@@ -251,7 +254,10 @@ class RiskScoreTest extends IntegrationTest {
         for (JsonNode n : security.get("openFindings")) {
             counted += n.asInt();
         }
-        assertThat(counted).isEqualTo(current.get("breakdown").get("deductionsCount").asInt()
+        // the CVEs to verify (weight 0, in notScored) are counted apart in the overview (M21)
+        assertThat(security.get("toVerifyFindings").asInt()).isEqualTo(1);
+        assertThat(counted + security.get("toVerifyFindings").asInt())
+                .isEqualTo(current.get("breakdown").get("deductionsCount").asInt()
                 + current.get("breakdown").get("notScored").asInt());
         assertThat(emptyRow.get("security").get("score").isNull()).isTrue();
         assertThat(emptyRow.get("security").get("devices").asInt()).isZero();

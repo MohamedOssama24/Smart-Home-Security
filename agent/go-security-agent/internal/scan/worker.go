@@ -77,8 +77,10 @@ type Options struct {
 	// the Sophos syslog listener (nil: not running).
 	Identities IdentityReader
 	Firewall   *identities.Table
-	PollWait   time.Duration
-	Now        func() time.Time
+	// Messages delivers the messages to the devices (M25); the default reads the settings.
+	Messages MessageSender
+	PollWait time.Duration
+	Now      func() time.Time
 }
 
 // Worker receives and executes scan jobs. It runs next to the heartbeat loop.
@@ -92,6 +94,9 @@ type Worker struct {
 func New(o Options) *Worker {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	if o.Messages == nil {
+		o.Messages = messageSender(o.Auth.Store)
 	}
 	if o.Discover == nil {
 		o.Discover = discoverer(o.Auth.Store, o.Logger)
@@ -159,6 +164,13 @@ func (w *Worker) poll(ctx context.Context) error {
 	signed, err := w.session.Client.NextJob(ctx, w.session.AccessToken, w.o.PollWait)
 	if err != nil || signed == nil {
 		return err
+	}
+	if m, ok, err := VerifyMessage(*signed, w.session.State.JobSigningKey, w.session.State.AgentID, w.o.Now()); ok {
+		if err != nil {
+			w.o.Logger.Error("device message refused", "error", err.Error())
+			return nil
+		}
+		return w.deliver(ctx, m)
 	}
 	job, err := Verify(*signed, w.session.State.JobSigningKey, w.session.State.AgentID, w.o.Now())
 	if err != nil {
@@ -328,6 +340,10 @@ type upload struct {
 	ScanID   string              `json:"scanId"`
 	Batch    *cloud.ResultsBatch `json:"batch,omitempty"`
 	Complete *cloud.Completion   `json:"complete,omitempty"`
+	// outcome of a device message (M25)
+	MessageID string `json:"messageId,omitempty"`
+	Status    string `json:"status,omitempty"`
+	ErrorCode string `json:"errorCode,omitempty"`
 }
 
 // enqueueResults writes every batch and then the completion to the persistent queue.
@@ -466,6 +482,8 @@ func (w *Worker) send(ctx context.Context, u upload) error {
 	switch {
 	case u.Op == "results" && u.Batch != nil:
 		return w.session.Client.UploadResults(ctx, w.session.AccessToken, u.ScanID, *u.Batch)
+	case u.Op == "message" && u.MessageID != "":
+		return w.session.Client.MessageResult(ctx, w.session.AccessToken, u.MessageID, u.Status, u.ErrorCode)
 	case u.Op == "complete" && u.Complete != nil:
 		status, err := w.session.Client.Complete(ctx, w.session.AccessToken, u.ScanID, *u.Complete)
 		if err == nil {

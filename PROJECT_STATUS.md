@@ -1,9 +1,9 @@
 # Project Status
 
-**Ultimo aggiornamento**: 19/11/2026
-**Posizione**: `C:\Users\mohamed\Desktop\smart-home-security-check` (repository git dedicato, branch `main`; commit iniziale `4b89721` pubblicato su GitHub `MohamedOssama24/Smart-Home-Security`; M5–M18 committate sul branch `release/m5-m18`)
-**Milestone corrente**: 18 — Hardening, test e rilascio → **COMPLETATA e approvata** (19/11/2026; restano verifiche che richiedono risorse del titolare: vedi Riepilogo M18)
-**Prossima milestone**: 19 — Inventario e storico indirizzi e 20 — Identificazione e scheda dispositivo → **implementate, in attesa di approvazione** (roadmap M19–M23 approvata il 19/11/2026, vedi [docs/29-ROADMAP-M19-M23.md](docs/29-ROADMAP-M19-M23.md))
+**Ultimo aggiornamento**: 23/11/2026
+**Posizione**: `C:\Users\mohamed\Desktop\smart-home-security-check` (repository git dedicato, branch `main`; commit iniziale `4b89721` pubblicato su GitHub `MohamedOssama24/Smart-Home-Security`; branch `release/m5-m18` pubblicato su GitHub con M5–M18, M19–M24 (`63b1fec`) e correzione nginx (`5aebf57`); `main` è ancora a M1–M4; M25 solo in locale, non committata)
+**Ultima milestone approvata**: 18 — Hardening, test e rilascio (19/11/2026; restano verifiche che richiedono risorse del titolare: vedi Riepilogo M18)
+**In attesa di approvazione** (implementate, non approvate): 19, 20, 23 (in parte), 24, 25 (parte 1). **Pianificate**: 21, 22, parti 2–4 della 25. Roadmap M19–M25 in [docs/29-ROADMAP-M19-M23.md](docs/29-ROADMAP-M19-M23.md)
 
 ## Milestone
 | # | Milestone | Stato |
@@ -28,14 +28,67 @@
 | 18 | Hardening, test e rilascio | ✅ Completata e approvata (Stripe reale, LAN reale, dispositivo mobile/FCM da fare con risorse del titolare) |
 | 19 | Inventario completo: interfacce, IPv4/IPv6, MAC, storico indirizzi | 🟡 Implementata, in attesa di approvazione (E2E su VM da eseguire) |
 | 20 | Identificazione: verificato/probabile/sconosciuto, fonti indipendenti, nome, codice prodotto, firmware | 🟡 Implementata, in attesa di approvazione (SNMP ed E2E su VM da fare) |
-| 21 | Problemi di sicurezza e CVE: evidenze, spiegazioni, rimedi, esclusioni tracciate e reversibili | ⏳ Pianificata (priorità alta; dipende da M20) |
+| 21 | Problemi di sicurezza e CVE: evidenze, spiegazioni, rimedi, esclusioni tracciate e reversibili | 🟡 Implementata e verificata in test (2026-11-25, ADR-089, V028, [docs/32](docs/32-CVE.md)), in attesa di approvazione: backend 276/276 (1 saltato), Angular 131/131, build OK; V028 **non applicata** ad ambienti reali; nessuna prova su scansione reale; dipende da M20 non ancora approvata |
 | 22 | Monitoraggio: scansioni automatiche configurabili e sospendibili, nuove CVE, cambi firmware, storico notifiche | ⏳ Pianificata (priorità alta; dipende da M20 e M21) |
-| 23 | Immagini dispositivi con licenze verificabili e fallback per categoria | ⏳ Pianificata (priorità media; dipende da M20) |
+| 23 | Immagini dispositivi con licenze verificabili e fallback per categoria | 🟡 Implementata in parte, in attesa di approvazione: icona dichiarata dal dispositivo via UPnP e foto caricata dall'utente (ADR-077, V020). Da fare: catalogo dei modelli con licenze verificabili e icona di fallback per categoria |
 | 24 | Associazione dispositivo-persona: assegnazione manuale e fonti autorizzate (Home Assistant, router), privacy | 🟡 Implementata, in attesa di approvazione: parte 1 (persone, nomi dei dispositivi, ADR-081); parti 2–3 (accessi Active Directory e syslog Sophos dall'agent, ADR-083, V024), testate solo con dati MOCK. Vedi [docs/30](docs/30-DEVICE-PEOPLE.md) |
+| 25 | Device Interaction & Control: capacità (lettura, comandi, messaggi), messaggi sul dispositivo e a tutti i compatibili, comandi, adapter Home Assistant, UPnP/SOAP, SNMP, API dei produttori | 🟡 Parte 1 implementata, in attesa di approvazione: capacità, messaggi tramite Home Assistant `notify`, avviso a tutti con anteprima e conferma, storico (ADR-084, V025), testata solo con dati MOCK. Revisione 2026-11-20: supporto dichiarato solo con associazione verificabile e automatica (MAC o IP visto nella stessa scansione; entità `notify`, `mobile_app_`, voce LG webOS; ADR-085, V026), esiti parziali e destinatari verificati nei test. Seconda revisione 2026-11-20 (ADR-086, V027): collegamenti conservati con fonte, scansione di origine, date e stato (`VERIFIED`/`PROBABLE`/`UNVERIFIED`/`SUSPENDED`/`REVOKED`), sospesi su cambio IP, riassegnazione DHCP o ambiguità; conferma, revoca e correzione facoltative dell'utente con audit; destinazione notify solo con evidenza di attribuzione (entità del registro o voce di configurazione); verifica di collegamento e destinatario prima di ogni invio (backend e agent); mappa con selettore delle reti autorizzate e dispositivi delle scansioni precedenti. Test MOCK verdi (backend 22, Go, Angular 23); non distribuita, agent non ricompilato, app Flutter non aggiornata. Mai provata su dispositivi reali. Revisione 2026-11-23 (ADR-086): un collegamento solo IP resta `PROBABLE` qualunque sia il numero di scansioni; `VERIFIED` solo con conferma dell'utente o MAC dei due lati; test backend mirati e regressioni control/integrations/scans verdi (31). Parti 2–4 (esecuzione comandi, adapter diretti, monitoraggio) pianificate. Vedi [docs/31](docs/31-DEVICE-CONTROL.md) |
+
+**A1 — Continuità TLS dell'agent (2026-11-25, ADR-088)**: implementata, non distribuita, in attesa di approvazione.
+- **Componenti**: CA locale nel volume `tls-certs` con rinnovo automatico del certificato del server; comando `shsc-agent trust add-ca | list`; avviso nel log dell'agent a 14 giorni dalla scadenza; test dello script in CI.
+- **Correzioni dopo la revisione**: sostituzione di chiave e certificato con lock, verifica di corrispondenza e recupero dalle interruzioni; healthcheck sulla scadenza; ciclo di rinnovo che non si ferma agli errori; procedura Windows in docs/27 §10 con `docker compose cp`; `AddCA` e `MatchOwner` corretti.
+- **Non eseguito**:
+  - deploy dell'immagine nginx;
+  - CA sull'agent installato;
+  - ricompilazione dell'agent.
+- **Scadenza**: il certificato attuale scade il 16/12/2026 e serve il passaggio descritto in docs/27 §10.
 
 **Sicurezza 2026-11-22**: nginx aggiornato da 1.28 a 1.30.7 (`nginx:1.30.7-alpine`) per le vulnerabilità HTTP/2 critiche CVE-2026-123633 e CVE-2026-123007 (ADR-087). Va ricostruita e ridistribuita l'immagine nginx in ogni ambiente.
 
-Dettagli, rischi e criteri di completamento M19–M24: [docs/29-ROADMAP-M19-M23.md](docs/29-ROADMAP-M19-M23.md).
+Dettagli, rischi e criteri di completamento M19–M25: [docs/29 — Roadmap M19–M25](docs/29-ROADMAP-M19-M23.md).
+
+## Milestone 21 — Riepilogo
+Decisioni in ADR-089; dettaglio in [docs/32-CVE.md](docs/32-CVE.md).
+
+### Funzionalità implementate
+- CVE del dispositivo da CPE e firmware M20 (sezione `devices` del dizionario curato, regole `cve.device-firmware` e `cve.device-product-only`), un problema per dispositivo e CVE.
+- Confermata solo con CPE e firmware verificati, versione nell'intervallo, piattaforma AND propria, CVE non contestata; altrimenti `VULNERABILITY_TO_VERIFY` con motivo, mostrata a parte.
+- Rischio: modello `2026.11-2`, le CVE da verificare pesano 0; altri pesi invariati.
+- Priorità CVSS + KEV + EPSS (P1–P4), solo per l'ordinamento.
+- Spiegazioni CWE e rimedi IT/EN, pagina del produttore da elenco curato (`vendor-support.json`).
+- V028: esclusioni per singola CVE e dispositivo con storico immutabile, RLS, audit, permesso `vulnerability:exclude`, riattivazione automatica al cambio di versione; piattaforme AND nella sincronizzazione NVD.
+- API esclusioni e risposte arricchite; dashboard (problemi, vulnerabilità) e report PDF con sezioni "da verificare" ed "escluse".
+
+- Dati esistenti: V028 converte i problemi CVE `POTENTIAL_RISK` in `VULNERABILITY_TO_VERIFY`. Le CVE da verificare non generano avvisi; nella Panoramica (web e Flutter) sono fuori da gravità e KEV, con un conteggio separato.
+
+### Verifica (2026-11-25)
+- Backend, suite completa: 276 test, 0 falliti, 1 saltato (feed live opzionale). Nuovi test M21:
+  - `CveExclusionIntegrationTest` 3/3 su PostgreSQL di test: flusso completo, esclusione da un gruppo, CPE alias;
+  - `MigrationV028UpgradeTest` 1/1: database a V027 con dati, poi V028;
+  - `NvdReferenceCasesTest` 5/5: record NVD reali;
+  - `CveReferenceDatasetTest` 3/3, `CveVerificationTest` 5/5;
+  - `ReportRendererTest` 7/7 (sezioni PDF M21 IT/EN).
+- Angular: 131/131 test superati, build di produzione OK.
+- Problemi trovati e corretti:
+  - SQL non valido nella ricerca della CVE da escludere: **ogni esclusione falliva con errore 500**;
+  - controllo `ALREADY_EXCLUDED` sulle CVE di un gruppo;
+  - apostrofo mancante nel testo italiano del PDF;
+  - avvisi e conteggi della Panoramica che includevano le CVE da verificare;
+  - URL errato in uno spec Angular.
+- Nomi CPE del dizionario dispositivi controllati sul dizionario CPE NVD.
+
+### Revisione ADR-090 (2026-11-25): CVE da banner mai confermate
+- Problema trovato preparando la verifica operativa: una CVE di OpenSSH/Dropbear era "confermata" dalla sola versione del banner. Ubuntu, Debian, Alpine e RHEL correggono senza cambiarla (es. `OpenSSH_9.6p1 Ubuntu-3ubuntu13.5` e CVE-2024-6387): falso positivo.
+- Correzione: le CVE di un servizio sono sempre da verificare, con motivo `SERVICE_DISTRO_BUILD`, `VERSION_INCOMPLETE` o `SERVICE_BANNER_ONLY`; banner completo nelle evidenze; regola CVE v3; V029 riclassifica i dati esistenti. Agent invariato.
+- Ambiente locale (verifica operativa): backup verificato `backups/shsc-20261125T131406Z.dump`, backend ricostruito, V027 e V028 applicate senza perdita di dati. V029 non ancora applicata in locale.
+- Correzione V029 (verifica in sola lettura): riclassifica solo le CVE di servizio prima confermate; i motivi esistenti (`PRODUCT_ONLY`, HTTP `VERSION_NOT_RELIABLE`) restano.
+- ADR-091: le CVE di servizio da verificare presenti in KEV generano l'avviso prioritario `KEV_TO_VERIFY` (V030), uno per dispositivo e CVE, sempre "da verificare", senza peso nel rischio, chiuso da esclusione, falso positivo, rischio accettato, risoluzione o uscita dal KEV. Dashboard: testo, badge e nota; preferenze per tipo.
+- Test aggiornati ma **non eseguiti** (in attesa dell'esecuzione finale): `MigrationV028UpgradeTest`, `AlertsReportsTest` (nuovo caso KEV), `alerts.page.spec.ts`.
+
+### Da fare
+- Eseguire tutti i test (backend, Angular, Go) dopo V029/V030 e ADR-091.
+- Applicare V029 e V030 in locale (ricostruzione del backend), sincronizzazione NVD (serve un amministratore di piattaforma temporaneo), poi una scansione reale (autorizzata, avviata dall'utente).
+- Scheda dispositivo (M20/M25) senza sezione CVE dedicata; l'app Flutter non mostra le CVE e mostra `KEV_TO_VERIFY` con il titolo generico "Avviso".
 
 ## Milestone 20 — Riepilogo
 Decisioni in ADR-076; criteri in [docs/29-ROADMAP-M19-M23.md](docs/29-ROADMAP-M19-M23.md).

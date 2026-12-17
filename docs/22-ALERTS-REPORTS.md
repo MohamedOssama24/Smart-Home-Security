@@ -17,6 +17,9 @@ Le notifiche push sono state aggiunte con l'app nella M14: canale `PUSH` ([23-MO
 | `NEW_DEVICE` | dispositivi visti per la prima volta, esclusa la prima scansione dell'abitazione | `LOW` | `device:<id>`; oltre 10 dispositivi un solo alert `devices:<scan>` | — | `device:read` |
 | `SCAN_FAILED` | una scansione termina `FAILED` | `MEDIUM` | `scan-failed:<home>` | la scansione successiva è completata | `scan:read` |
 | `AGENT_OFFLINE` | un agent attivo è senza heartbeat da 15 minuti | `MEDIUM` | `agent-offline:<agent>` | l'heartbeat successivo | `agent:read` |
+| `KEV_TO_VERIFY` (M21, ADR-091) | la scansione vede aperta una CVE di servizio **da verificare** (`cve.version-match`) presente oggi nel catalogo KEV | `HIGH` (`CRITICAL` se la CVE è critica) | `kev-to-verify:<finding>` | la CVE esce dal catalogo KEV, il finding è risolto, la CVE è esclusa o il finding segnato falso positivo / rischio accettato | `finding:read` |
+
+**`KEV_TO_VERIFY`**: mai presentato come confermato (testo "da verificare" con nota, badge "Da verificare"), nessun effetto sul punteggio di rischio, mai insieme a `NEW_FINDING` per lo stesso finding (le CVE da verificare non generano `NEW_FINDING`). Una CVE di un gruppo "solo prodotto" non lo genera: senza versione l'abbinamento è troppo debole.
 
 **Quando nascono**: gli alert sono creati nella stessa transazione dell'evento: completamento della scansione (dopo analisi e punteggio), fallimento, triage, heartbeat. Fa eccezione `AGENT_OFFLINE`, creato da un job periodico.
 

@@ -20,13 +20,19 @@ import java.util.UUID;
  */
 public final class RiskEngine {
 
-    public static final String ENGINE_VERSION = "2026.11-1";
+    /** 2026.11-2 (M21, ADR-089): VULNERABILITY_TO_VERIFY weighs 0; every other weight unchanged. */
+    public static final String ENGINE_VERSION = "2026.11-2";
 
     // --- versioned model (docs/09 §3.1–3.3) ---------------------------------------------------
     static final Map<String, Double> BASE = Map.of("CRITICAL", 30.0, "HIGH", 15.0, "MEDIUM", 6.0, "LOW", 2.0,
             "INFORMATIONAL", 0.0);
+    /**
+     * A CVE that cannot be confirmed (VULNERABILITY_TO_VERIFY) is shown apart and never lowers the
+     * score; POTENTIAL_RISK stays for the configuration rules (and the CVE findings stored before
+     * M21 until the next analysis converts them).
+     */
     static final Map<String, Double> TYPE_FACTOR = Map.of("CONFIRMED_VULNERABILITY", 1.0, "POTENTIAL_RISK", 0.6,
-            "SUSPICIOUS_CONFIGURATION", 0.5, "UNVERIFIED_INFORMATION", 0.0);
+            "SUSPICIOUS_CONFIGURATION", 0.5, "UNVERIFIED_INFORMATION", 0.0, "VULNERABILITY_TO_VERIFY", 0.0);
     static final Map<String, Double> CONFIDENCE_FACTOR = Map.of("HIGH", 1.0, "MEDIUM", 0.8, "LOW", 0.5);
     static final Set<String> CRITICAL_CATEGORIES = Set.of("ROUTER", "NAS", "IP_CAMERA");
     static final Set<String> COMPUTER_CATEGORIES = Set.of("LAPTOP", "DESKTOP");

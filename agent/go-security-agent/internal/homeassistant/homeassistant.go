@@ -3,6 +3,10 @@
 // docs/24-INTEGRATIONS.md). It is read-only: only GET /api/config and POST /api/template
 // (rendering a template, which changes nothing) are called. The URL and the token stay on the
 // agent; the backend receives only the inventory.
+//
+// Since M25 (ADR-084) it also lists the notify services (GET /api/services, read-only) and, only
+// when the owner enabled the messages on this agent and for a job signed by the backend, calls
+// one notify service of a device (Notify): no other service is ever called.
 package homeassistant
 
 import (
@@ -132,6 +136,17 @@ type Device struct {
 	Protocol     string   `json:"protocol"`
 	MACs         []string `json:"macs"`
 	Entities     int      `json:"entities"`
+	// Domains are the entity domains of the device and NotifyService its notify service, used
+	// to detect what it accepts (M25, ADR-084).
+	Domains       []string `json:"domains"`
+	NotifyService string   `json:"notifyService,omitempty"`
+	// NotifyEvidence says how Home Assistant ties NotifyService to the device (ADR-086) and HAID
+	// is the id of the device in Home Assistant, which the backend keeps to follow the link.
+	NotifyEvidence string `json:"notifyEvidence,omitempty"`
+	HAID           string `json:"haDeviceId,omitempty"`
+	// IPs are the private IPv4 addresses that its entities report (ADR-085): the backend links
+	// the device to the network device seen at the same address in the same scan.
+	IPs []string `json:"ips,omitempty"`
 }
 
 // Inventory is what is uploaded to the backend (never the URL path or the token).
@@ -148,22 +163,25 @@ type Inventory struct {
 // needed to classify them. Rendering a template is read-only.
 const deviceTemplate = `{%- set ns = namespace(out=[]) -%}
 {%- for d in states | map(attribute='entity_id') | map('device_id') | reject('none') | unique -%}
-{%- set ns.out = ns.out + [{"n": device_attr(d, 'name_by_user') or device_attr(d, 'name'),
+{%- set ns.out = ns.out + [{"id": d, "n": device_attr(d, 'name_by_user') or device_attr(d, 'name'),
  "ma": device_attr(d, 'manufacturer'), "mo": device_attr(d, 'model'), "sw": device_attr(d, 'sw_version'),
  "ids": device_attr(d, 'identifiers') | map('list') | list,
  "conn": device_attr(d, 'connections') | map('list') | list,
- "e": device_entities(d) | length}] -%}
+ "e": device_entities(d) | length,
+ "dom": device_entities(d) | map('regex_replace', '[.].*$', '') | unique | list}] -%}
 {%- endfor -%}
 {{ ns.out | to_json }}`
 
 type rawDevice struct {
-	Name         *string `json:"n"`
-	Manufacturer *string `json:"ma"`
-	Model        *string `json:"mo"`
-	SWVersion    *string `json:"sw"`
-	Identifiers  [][]any `json:"ids"`
-	Connections  [][]any `json:"conn"`
-	Entities     int     `json:"e"`
+	Name         *string  `json:"n"`
+	Manufacturer *string  `json:"ma"`
+	Model        *string  `json:"mo"`
+	SWVersion    *string  `json:"sw"`
+	Identifiers  [][]any  `json:"ids"`
+	Connections  [][]any  `json:"conn"`
+	Entities     int      `json:"e"`
+	Domains      []string `json:"dom"`
+	ID           string   `json:"id"`
 }
 
 // Collect reads the inventory when the address of Home Assistant is in scope; otherwise it
@@ -200,6 +218,9 @@ func Collect(ctx context.Context, cfg Config, inScope func(netip.Addr) bool, now
 			break
 		}
 		inv.Devices = append(inv.Devices, device(r))
+	}
+	if services, w := c.notifyServices(ctx); w == "" {
+		bindNotify(inv.Devices, raw[:len(inv.Devices)], services, c.readEvidence(ctx))
 	}
 	return inv, warns
 }
@@ -284,6 +305,7 @@ func device(r rawDevice) Device {
 		}
 	}
 	d.Protocol = protocol(r)
+	d.Domains = domains(r.Domains)
 	return d
 }
 

@@ -2,12 +2,13 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 
-export type AlertType = 'NEW_FINDING' | 'FINDING_RESOLVED' | 'SCORE_DROPPED' | 'NEW_DEVICE' | 'SCAN_FAILED' | 'AGENT_OFFLINE';
+export type AlertType = 'NEW_FINDING' | 'FINDING_RESOLVED' | 'SCORE_DROPPED' | 'NEW_DEVICE' | 'SCAN_FAILED' | 'AGENT_OFFLINE'
+  | 'KEV_TO_VERIFY';
 export type AlertSeverity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type AlertChannel = 'DASHBOARD' | 'EMAIL';
 
 export const ALERT_TYPES: AlertType[] = ['NEW_FINDING', 'FINDING_RESOLVED', 'SCORE_DROPPED', 'NEW_DEVICE', 'SCAN_FAILED',
-  'AGENT_OFFLINE'];
+  'AGENT_OFFLINE', 'KEV_TO_VERIFY'];
 export const ALERT_SEVERITIES: AlertSeverity[] = ['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
 /**

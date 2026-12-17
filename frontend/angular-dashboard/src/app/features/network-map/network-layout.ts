@@ -38,6 +38,44 @@ const INTERNET_GAP = 70;
  * the center and the other devices on rings around it. The links say which network a device
  * is on, not how it is cabled (that is not observable from the LAN).
  */
+/** Scan of the most recently seen device: the last scan that found anything in the home. */
+export function latestScanId(devices: Device[]): string | null {
+  let latest: Device | null = null;
+  for (const d of devices) {
+    if (d.lastScanId && (!latest || d.lastSeenAt > latest.lastSeenAt)) {
+      latest = d;
+    }
+  }
+  return latest?.lastScanId ?? null;
+}
+
+/** Value of the network selector for the devices outside every authorized network. */
+export const OTHER_NETWORKS = 'other';
+
+/**
+ * Network shown first: the authorized network where the last scan saw devices, otherwise the
+ * first one with devices, otherwise the devices outside every network.
+ */
+export function defaultNetwork(devices: Device[], networks: Network[]): string | null {
+  const scan = latestScanId(devices);
+  const of = (d: Device) => networks.find((n) => d.ip !== null && inCidr(d.ip, n.cidr));
+  const latest = devices.filter((d) => d.lastScanId === scan).map(of).find((n) => n !== undefined);
+  const any = devices.map(of).find((n) => n !== undefined);
+  if (latest ?? any) {
+    return (latest ?? any)!.id;
+  }
+  return devices.length ? OTHER_NETWORKS : networks[0]?.id ?? null;
+}
+
+/** Devices of the selected network from every scan (or those outside every authorized network). */
+export function devicesOfNetwork(devices: Device[], networks: Network[], selected: string | null): Device[] {
+  if (selected === OTHER_NETWORKS) {
+    return devices.filter((d) => !networks.some((n) => d.ip !== null && inCidr(d.ip, n.cidr)));
+  }
+  const net = networks.find((n) => n.id === selected);
+  return net ? devices.filter((d) => d.ip !== null && inCidr(d.ip, net.cidr)) : [];
+}
+
 export function layoutNetworkMap(devices: Device[], networks: Network[], risk: RiskDevice[] | null): MapGroup[] {
   const byDevice = new Map((risk ?? []).map((r) => [r.deviceId, r]));
   const groups = new Map<string, { network: Network | null; devices: Device[] }>();

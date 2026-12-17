@@ -71,7 +71,9 @@ func homeAssistantBatch(inv homeassistant.Inventory) *cloud.HomeAssistant {
 		ObservedAt: inv.ObservedAt, Devices: make([]cloud.GatewayDevice, 0, len(inv.Devices))}
 	for _, d := range inv.Devices {
 		out.Devices = append(out.Devices, cloud.GatewayDevice{Name: d.Name, Manufacturer: d.Manufacturer,
-			Model: d.Model, SWVersion: d.SWVersion, Protocol: d.Protocol, MACs: d.MACs, Entities: d.Entities})
+			Model: d.Model, SWVersion: d.SWVersion, Protocol: d.Protocol, MACs: d.MACs, Entities: d.Entities,
+			Domains: d.Domains, NotifyService: d.NotifyService, IPs: d.IPs,
+			NotifyEvidence: d.NotifyEvidence, HADeviceID: d.HAID})
 	}
 	return out
 }

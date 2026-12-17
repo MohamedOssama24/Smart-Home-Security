@@ -13,6 +13,12 @@ const pick = (j) => ({
     severity: j.findings.severity,
     status: j.findings.status,
     type: j.findings.type,
+    // M21: CVE texts of the PDF report
+    verification: j.findings.verification,
+    priority: j.findings.priority,
+    remediation: j.findings.remediation,
+    cwe: j.findings.cwe,
+    exclusion: j.findings.exclusion,
   },
   risk: { level: j.risk.level, rating: j.risk.rating },
   scans: { profiles: j.scans.profiles },

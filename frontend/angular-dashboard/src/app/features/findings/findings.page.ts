@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -6,8 +6,8 @@ import { firstValueFrom } from 'rxjs';
 import { ApiProblem, toApiProblem } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import {
-  FINDING_SEVERITIES, FINDING_STATUSES, FINDING_TYPES, Finding, FindingDetail, FindingEvidence, FindingsApi,
-  TRIAGE_STATUSES,
+  EXCLUSION_REASONS, ExclusionReason, FINDING_SEVERITIES, FINDING_STATUSES, FINDING_TYPES, Finding, FindingDetail,
+  FindingEvidence, FindingsApi, MatchedCve, Remediation, TRIAGE_STATUSES, VulnerabilityExclusion,
 } from '../../core/findings/findings.api';
 import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
 
@@ -57,8 +57,13 @@ import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
       </div>
       @if (findings().length === 0) {
         <p class="muted" data-testid="empty">{{ 'findings.empty' | transloco }}</p>
-      } @else {
-        <table class="list" data-testid="findings">
+      }
+      @for (g of groups(); track g.id) {
+        @if (g.toVerify) {
+          <h2 data-testid="to-verify-title">{{ 'findings.verification.toVerifyTitle' | transloco }}</h2>
+          <p class="muted small">{{ 'findings.verification.toVerifyNote' | transloco }}</p>
+        }
+        <table class="list" [attr.data-testid]="g.toVerify ? 'findings-to-verify' : 'findings'">
           <thead>
             <tr>
               <th>{{ 'findings.severityLabel' | transloco }}</th>
@@ -70,12 +75,18 @@ import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
             </tr>
           </thead>
           <tbody>
-            @for (f of findings(); track f.id) {
+            @for (f of g.list; track f.id) {
               <tr [class.muted]="!active(f)">
                 <td><span class="badge" [class.err]="high(f.severity)" [class.warn]="f.severity === 'MEDIUM'">{{ 'findings.severity.' + f.severity | transloco }}</span></td>
                 <td>
                   {{ f.titleKey | transloco: f.params }}
-                  <div class="small muted">{{ 'findings.type.' + f.type + '.label' | transloco }}</div>
+                  <div class="small muted">{{ 'findings.type.' + f.type + '.label' | transloco }}
+                    @if (f.priority; as p) {
+                      · <span class="badge" [class.err]="p.level === 'P1'" [class.warn]="p.level === 'P2'" data-testid="priority">{{ p.level }}</span>
+                      {{ 'findings.priority.' + p.level | transloco }}@if (p.indicative) { ({{ 'findings.priority.indicative' | transloco }}) }
+                    }
+                    @if (f.excludedByCve) { · <span class="badge">{{ 'findings.exclusion.excludedBadge' | transloco }}</span> }
+                  </div>
                 </td>
                 <td>{{ f.device.name ?? f.device.ip ?? '—' }}
                   @if (f.port) { <code>{{ f.protocol }}/{{ f.port }}</code> }
@@ -105,6 +116,26 @@ import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
         <p data-testid="meaning">{{ descriptionKey(d.finding) | transloco: d.finding.params }}</p>
         <h3>{{ 'findings.whatToDo' | transloco }}</h3>
         <p data-testid="recommendation">{{ d.finding.recommendationKey | transloco: d.finding.params }}</p>
+        @if (d.finding.priority; as p) {
+          <p data-testid="detail-priority"><strong>{{ 'findings.priority.score' | transloco: { level: p.level, score: p.score } }}</strong>
+            {{ 'findings.priority.' + p.level | transloco }}@if (p.indicative) { ({{ 'findings.priority.indicative' | transloco }}) }
+            <span class="muted small"> {{ 'findings.priority.explanation' | transloco }}
+              @if (p.cvssMissing) { {{ 'findings.priority.cvssMissing' | transloco }} }
+              @if (p.epssMissing) { {{ 'findings.priority.epssMissing' | transloco }} }</span>
+          </p>
+        }
+        @if (d.finding.remediation; as r) {
+          <h3>{{ 'findings.remediation.title' | transloco }}</h3>
+          <p data-testid="remediation">{{ remediationKey(r) | transloco: remediationParams(d.finding.params, r) }}</p>
+          @if (r.supportUrl) {
+            <p><a [href]="r.supportUrl" target="_blank" rel="noopener noreferrer" data-testid="vendor-link">{{ 'findings.remediation.vendorLink' | transloco: { vendor: r.vendorName } }}</a></p>
+          } @else {
+            <p class="muted small">{{ 'findings.remediation.noVendorLink' | transloco }}</p>
+          }
+        }
+        @if (d.finding.excludedByCve) {
+          <p class="alert" data-testid="excluded-by-cve">{{ 'findings.exclusion.findingExcluded' | transloco }}</p>
+        }
 
         <p class="muted small">
           {{ 'findings.firstDetected' | transloco }}: {{ d.finding.firstDetectedAt | appDate: 'short' }}
@@ -124,12 +155,34 @@ import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
                 <tr>
                   <td><code>{{ c.cveId }}</code>
                     @if (c.kev) { <span class="badge err" data-testid="kev">{{ 'findings.kev' | transloco }}</span> }
+                    <div class="small"><span class="badge" [class.err]="c.verification === 'CONFIRMED'" data-testid="verification">{{ 'findings.verification.' + c.verification | transloco }}</span></div>
+                    @if (c.exclusion) {
+                      <div class="small"><span class="badge" data-testid="cve-excluded">{{ 'findings.exclusion.excludedBadge' | transloco }}</span></div>
+                    }
                   </td>
-                  <td>{{ c.severity ?? '—' }} @if (c.cvssScore !== null) { ({{ c.cvssScore }}) }</td>
-                  <td>{{ 'findings.match.' + c.matchQuality | transloco }}</td>
+                  <td>{{ c.severity ?? '—' }} @if (c.cvssScore !== null) { ({{ c.cvssScore }}) }
+                    <div class="small">{{ c.priority.level }} · {{ 'findings.priority.' + c.priority.level | transloco }}</div>
+                  </td>
+                  <td>{{ 'findings.match.' + c.matchQuality | transloco }}
+                    <div class="small muted">{{ 'findings.source.' + c.source | transloco }}</div>
+                    @if (c.verificationReason) {
+                      <div class="small muted" data-testid="verification-reason">{{ 'findings.verification.reason.' + c.verificationReason | transloco }}</div>
+                    }
+                  </td>
                   <td class="small">
                     @if (c.epssScore !== null) { {{ 'findings.epss' | transloco: { value: percent(c.epssScore) } }} }
+                    <div data-testid="cwe">{{ 'findings.cwe.title' | transloco }}: {{ cweKey(c) | transloco }}</div>
                     <div class="muted">{{ c.description }}</div>
+                    @if (c.exclusion; as x) {
+                      <div class="muted">{{ 'findings.exclusion.excludedOn' | transloco: { date: (x.createdAt | appDate: 'short') } }} ·
+                        {{ 'findings.exclusion.reasons.' + x.reason | transloco }} · {{ x.note }}</div>
+                    }
+                    @if (canExclude()) {
+                      <button type="button" class="link" (click)="startExclusion(c)" [disabled]="busy()" data-testid="exclude-open">
+                        {{ (c.exclusion ? 'findings.exclusion.reinstate' : 'findings.exclusion.action') | transloco }}</button>
+                    }
+                    <button type="button" class="link" (click)="showHistory(d, c)" [disabled]="busy()" data-testid="history-open">
+                      {{ 'findings.exclusion.history' | transloco }}</button>
                   </td>
                 </tr>
               }
@@ -137,6 +190,45 @@ import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
           </table>
           @if (d.matchedCves > d.vulnerabilities.length) {
             <p class="muted small">{{ 'findings.moreCves' | transloco: { count: d.matchedCves - d.vulnerabilities.length } }}</p>
+          }
+          @if (exclusionCve(); as c) {
+            <form (ngSubmit)="submitExclusion(d, c)" data-testid="exclusion-form">
+              <h4>{{ c.cveId }} — {{ (c.exclusion ? 'findings.exclusion.confirmReinstate' : 'findings.exclusion.action') | transloco }}</h4>
+              @if (!c.exclusion) {
+                <label>{{ 'findings.exclusion.reason' | transloco }}
+                  <select name="exclusionReason" data-testid="exclusion-reason" [ngModel]="exclusionReason()"
+                          (ngModelChange)="exclusionReason.set($event)">
+                    @for (r of exclusionReasons; track r) {
+                      <option [value]="r">{{ 'findings.exclusion.reasons.' + r | transloco }}</option>
+                    }
+                  </select>
+                </label>
+              }
+              <label>{{ (c.exclusion ? 'findings.exclusion.reinstateNote' : 'findings.exclusion.note') | transloco }}
+                <textarea name="exclusionNote" maxlength="1000" data-testid="exclusion-note" [ngModel]="exclusionNote()"
+                          (ngModelChange)="exclusionNote.set($event)"></textarea>
+              </label>
+              <p class="muted small">{{ 'findings.exclusion.noteHelp' | transloco }}</p>
+              <button type="submit" [disabled]="busy() || !exclusionNote().trim()" data-testid="exclusion-save">
+                {{ (c.exclusion ? 'findings.exclusion.confirmReinstate' : 'findings.exclusion.save') | transloco }}</button>
+              <button type="button" (click)="exclusionCve.set(null)">✕</button>
+            </form>
+          }
+          @if (history(); as h) {
+            <h4>{{ 'findings.exclusion.history' | transloco }} — {{ h.cveId }}</h4>
+            @if (h.list.length === 0) {
+              <p class="muted small">{{ 'findings.exclusion.historyEmpty' | transloco }}</p>
+            } @else {
+              <ul data-testid="exclusion-history">
+                @for (x of h.list; track x.id) {
+                  <li class="small">{{ x.createdAt | appDate: 'short' }} · {{ 'findings.exclusion.reasons.' + x.reason | transloco }} · {{ x.note }}
+                    @if (x.active) { · <strong>{{ 'findings.exclusion.active' | transloco }}</strong> }
+                    @if (x.revokeReason === 'USER') { · {{ 'findings.exclusion.revokedUser' | transloco }} ({{ x.revokedAt | appDate: 'short' }}): {{ x.revokeNote }} }
+                    @if (x.revokeReason === 'VERSION_CHANGED') { · {{ 'findings.exclusion.revokedVersion' | transloco: { old: x.matchedVersion ?? '—', new: x.newVersion ?? '—' } }} }
+                  </li>
+                }
+              </ul>
+            }
           }
         }
 
@@ -148,7 +240,7 @@ import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
           }
         </ul>
 
-        @if (canTriage() && d.finding.status !== 'RESOLVED') {
+        @if (canTriage() && d.finding.status !== 'RESOLVED' && !d.finding.excludedByCve) {
           <h3>{{ 'findings.triage.title' | transloco }}</h3>
           <form (ngSubmit)="triage(d)" data-testid="triage-form">
             <label>{{ 'findings.triage.status' | transloco }}
@@ -182,6 +274,7 @@ export class FindingsPage implements OnInit {
   readonly severities = FINDING_SEVERITIES;
   readonly types = FINDING_TYPES;
   readonly triageStatuses = TRIAGE_STATUSES;
+  readonly exclusionReasons = EXCLUSION_REASONS;
 
   readonly findings = signal<Finding[]>([]);
   readonly selected = signal<FindingDetail | null>(null);
@@ -192,9 +285,74 @@ export class FindingsPage implements OnInit {
   readonly reason = signal('');
   readonly busy = signal(false);
   readonly problem = signal<ApiProblem | null>(null);
+  /** M21: CVE whose exclusion (or reinstatement) form is open, and its history. */
+  readonly exclusionCve = signal<MatchedCve | null>(null);
+  readonly exclusionReason = signal<ExclusionReason>('FALSE_POSITIVE');
+  readonly exclusionNote = signal('');
+  readonly history = signal<{ cveId: string; list: VulnerabilityExclusion[] } | null>(null);
+
+  /** M21: the problems first, then the CVEs to verify (not counted in the score) in their own table. */
+  readonly groups = computed(() => {
+    const all = this.findings();
+    const toVerify = all.filter((f) => f.type === 'VULNERABILITY_TO_VERIFY');
+    const main = all.filter((f) => f.type !== 'VULNERABILITY_TO_VERIFY');
+    return [
+      { id: 'main', toVerify: false, list: main },
+      { id: 'to-verify', toVerify: true, list: toVerify },
+    ].filter((g) => g.list.length > 0);
+  });
 
   canTriage(): boolean {
     return this.auth.hasPermission('finding:triage');
+  }
+
+  canExclude(): boolean {
+    return this.auth.hasPermission('vulnerability:exclude');
+  }
+
+  /** findings.remediation.{TYPE}; "_AFTER" when the fix is the first version after the one given. */
+  remediationKey(r: Remediation): string {
+    return 'findings.remediation.' + r.type + (r.type === 'UPDATE_FIRMWARE' && r.fixedAfter ? '_AFTER' : '');
+  }
+
+  remediationParams(params: Record<string, unknown>, r: Remediation): Record<string, unknown> {
+    return { ...params, fixedVersion: r.fixedVersion ?? '' };
+  }
+
+  /** Explanation of the first CWE of the CVE, or the generic one. */
+  cweKey(c: MatchedCve): string {
+    const known = c.cwe.find((w) => /^CWE-\d+$/.test(w));
+    return known ? 'findings.cwe.' + known : 'findings.cwe.other';
+  }
+
+  startExclusion(c: MatchedCve): void {
+    this.exclusionCve.set(c);
+    this.exclusionReason.set('FALSE_POSITIVE');
+    this.exclusionNote.set('');
+  }
+
+  async submitExclusion(d: FindingDetail, c: MatchedCve): Promise<void> {
+    await this.run(async () => {
+      const note = this.exclusionNote().trim();
+      if (c.exclusion) {
+        await firstValueFrom(this.api.reinstateCve(d.finding.device.id, c.cveId, note));
+      } else {
+        await firstValueFrom(this.api.excludeCve(d.finding.device.id, c.cveId, this.exclusionReason(), note));
+      }
+      this.exclusionCve.set(null);
+      this.exclusionNote.set('');
+      this.selected.set(await firstValueFrom(this.api.get(d.finding.id)));
+      this.findings.set(await firstValueFrom(this.api.list(this.homeId(), {
+        status: this.status(), severity: this.severity(), type: this.type(),
+      })));
+    });
+  }
+
+  async showHistory(d: FindingDetail, c: MatchedCve): Promise<void> {
+    await this.run(async () => {
+      const list = await firstValueFrom(this.api.exclusionHistory(d.finding.device.id, c.cveId));
+      this.history.set({ cveId: c.cveId, list });
+    });
   }
 
   high(severity: string): boolean {
@@ -236,6 +394,8 @@ export class FindingsPage implements OnInit {
       this.selected.set(await firstValueFrom(this.api.get(f.id)));
       this.target.set(f.status === 'OPEN' ? 'ACKNOWLEDGED' : 'OPEN');
       this.reason.set('');
+      this.exclusionCve.set(null);
+      this.history.set(null);
     });
   }
 

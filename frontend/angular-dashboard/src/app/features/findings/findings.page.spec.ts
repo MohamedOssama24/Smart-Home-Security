@@ -19,6 +19,10 @@ const CVE: Finding = {
   severity: 'CRITICAL', type: 'CONFIRMED_VULNERABILITY', confidence: 'HIGH', source: 'CVE_MATCH', protocol: 'TCP',
   port: 22, cveId: 'CVE-2099-1001', status: 'OPEN', statusReason: null, statusChangedAt: null,
   firstDetectedAt: '2026-11-18T10:00:00Z', lastDetectedAt: '2026-11-18T10:00:00Z', resolvedAt: null, lastScanId: 's1',
+  priority: { score: 70, level: 'P1', indicative: false, cvssMissing: false, epssMissing: false },
+  remediation: { type: 'UPDATE_FIRMWARE', fixedVersion: '7.4', fixedAfter: false, vendorName: 'OpenSSH',
+    supportUrl: 'https://www.openssh.com/security.html' },
+  excludedByCve: false,
 };
 const TELNET: Finding = {
   ...CVE, id: 'f2', ruleId: 'telnet.open', titleKey: 'findings.rule.telnet-open.title',
@@ -37,8 +41,20 @@ const DETAIL: FindingDetail = {
     collectedAt: '2026-11-18T10:00:00Z' }],
   vulnerabilities: [{ cveId: 'CVE-2099-1001', matchQuality: 'EXACT_VERSION', matchedCpe: 'cpe:2.3:a:openbsd:openssh:7.2:p1',
     product: 'OpenSSH', version: '7.2p1', severity: 'HIGH', cvssScore: 7.5, cvssVersion: '3.1',
-    description: 'MOCK vulnerability', kev: true, kevDateAdded: '2099-01-03', epssScore: 0.42, epssPercentile: 0.97 }],
+    description: 'MOCK vulnerability', kev: true, kevDateAdded: '2099-01-03', epssScore: 0.42, epssPercentile: 0.97,
+    source: 'SERVICE', verification: 'CONFIRMED', verificationReason: null, cwe: ['CWE-78'],
+    priority: { score: 70, level: 'P1', indicative: false, cvssMissing: false, epssMissing: false }, exclusion: null }],
   matchedCves: 1,
+};
+
+// [MOCK] M21: a CVE of the device firmware that cannot be confirmed
+const TO_VERIFY: Finding = {
+  ...CVE, id: 'f4', ruleId: 'cve.device-firmware', titleKey: 'findings.rule.cve-device-firmware.title',
+  recommendationKey: 'findings.rule.cve-device-firmware.recommendation',
+  params: { cve: 'CVE-2099-2001', product: 'MOCK router', version: '1.0.0', verificationReason: 'CPE_PROBABLE' },
+  severity: 'HIGH', type: 'VULNERABILITY_TO_VERIFY', confidence: 'MEDIUM', protocol: null, port: null,
+  cveId: 'CVE-2099-2001', priority: { score: 45, level: 'P3', indicative: true, cvssMissing: false, epssMissing: true },
+  remediation: null,
 };
 
 describe('FindingsPage', () => {
@@ -102,7 +118,7 @@ describe('FindingsPage', () => {
     const fixture = await setup();
     await open(fixture, CVE, DETAIL);
     const page = fixture.nativeElement as HTMLElement;
-    expect(el(page, 'type-explanation')!.textContent).toContain('letta direttamente dal protocollo');
+    expect(el(page, 'type-explanation')!.textContent).toContain('letti dal protocollo');
     expect(el(page, 'meaning')!.textContent).toContain('vulnerabilità nota');
     expect(el(page, 'recommendation')!.textContent).toContain('Aggiorna il firmware');
     const cves = el(page, 'cves')!.textContent!;
@@ -156,5 +172,71 @@ describe('FindingsPage', () => {
     const readOnly = await setup([...ME.permissions, 'finding:read']);
     await open(readOnly, CVE, DETAIL);
     expect(el(readOnly.nativeElement, 'triage-form')).toBeNull();
+    expect(el(readOnly.nativeElement, 'exclude-open')).toBeNull();
+  });
+
+  // --- M21 ---------------------------------------------------------------------------------
+
+  it('lists the CVEs to verify apart, with an indicative priority', async () => {
+    await TestBed.configureTestingModule({
+      imports: [FindingsPage, translocoTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: AuthService, useValue: { hasPermission: () => true, me: signal(ME) } }],
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(FindingsPage);
+    fixture.componentRef.setInput('id', 'h1');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/v1/homes/h1/findings')).flush([CVE, TO_VERIFY]);
+    await settle();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(el(page, 'findings')!.textContent).not.toContain('CVE-2099-2001');
+    expect(el(page, 'to-verify-title')!.textContent).toContain('Vulnerabilità da verificare');
+    const toVerify = el(page, 'findings-to-verify')!.textContent!;
+    expect(toVerify).toContain('CVE-2099-2001 nel firmware di MOCK router 1.0.0');
+    expect(toVerify).toContain('indicativa');
+    expect(el(page, 'findings')!.textContent).toContain('P1');
+  });
+
+  it('shows priority, remediation with the vendor link, CWE and verification of the CVE', async () => {
+    const fixture = await setup([...ME.permissions, 'finding:read', 'finding:triage', 'vulnerability:exclude']);
+    await open(fixture, CVE, DETAIL);
+    const page = fixture.nativeElement as HTMLElement;
+    expect(el(page, 'detail-priority')!.textContent).toContain('Priorità P1 (70/100)');
+    expect(el(page, 'remediation')!.textContent).toContain('versione 7.4 o successiva');
+    const link = el(page, 'vendor-link')!;
+    expect(link.getAttribute('href')).toBe('https://www.openssh.com/security.html');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(el(page, 'verification')!.textContent).toContain('Confermata');
+    expect(el(page, 'cwe')!.textContent).toContain('comandi del sistema operativo');
+    expect(el(page, 'exclude-open')).not.toBeNull();
+  });
+
+  it('excludes a CVE with reason and note, then reloads the finding', async () => {
+    const fixture = await setup([...ME.permissions, 'finding:read', 'finding:triage', 'vulnerability:exclude']);
+    await open(fixture, CVE, DETAIL);
+    const page = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.startExclusion(DETAIL.vulnerabilities[0]);
+    fixture.detectChanges();
+    const save = el(page, 'exclusion-save') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fixture.componentInstance.exclusionReason.set('VENDOR_PATCHED');
+    fixture.componentInstance.exclusionNote.set('MOCK: corretta dal produttore');
+    fixture.detectChanges();
+    expect(save.disabled).toBe(false);
+
+    const saving = fixture.componentInstance.submitExclusion(DETAIL, DETAIL.vulnerabilities[0]);
+    const post = await nextRequest(http, '/api/v1/devices/d1/vulnerabilities/CVE-2099-1001/exclusion');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ reason: 'VENDOR_PATCHED', note: 'MOCK: corretta dal produttore' });
+    post.flush({});
+    const excluded = { ...CVE, status: 'FALSE_POSITIVE' as const, excludedByCve: true };
+    (await nextRequest(http, '/api/v1/findings/f1')).flush({ ...DETAIL, finding: excluded });
+    (await nextRequest(http, '/api/v1/homes/h1/findings')).flush([excluded]);
+    await saving;
+    fixture.detectChanges();
+    expect(el(page, 'excluded-by-cve')).not.toBeNull();
+    expect(el(page, 'triage-form')).toBeNull();
   });
 });

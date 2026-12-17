@@ -1,14 +1,17 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -502,5 +505,37 @@ func TestEventIDsAreRandomUUIDs(t *testing.T) {
 	a, b := newEventID(), newEventID()
 	if a == b || len(a) != 36 || a[14] != '4' {
 		t.Fatalf("bad ids %s %s", a, b)
+	}
+}
+
+// The agent warns once a day when the verified backend certificate chain expires within
+// CertificateWarning (ADR-088), so the owner can renew it before the agent stops connecting.
+func TestWarnsOnceADayBeforeTheBackendCertificateExpires(t *testing.T) {
+	_, store := newBackend(t)
+	q := openQueue(t, store)
+	var logs bytes.Buffer
+	r := newRunner(store, q, defaultHost())
+	r.o.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	if _, err := r.cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	expiry, ok := r.session.Client.ServerCertificateExpiry()
+	if !ok || expiry.Before(time.Now()) {
+		t.Fatalf("expiry of the verified chain not recorded: %v %v", expiry, ok)
+	}
+	if strings.Contains(logs.String(), "expires soon") {
+		t.Fatal("no warning expected for a certificate far from its expiry")
+	}
+	now := expiry.Add(-3 * 24 * time.Hour)
+	r.o.Now = func() time.Time { return now }
+	r.checkCertificate()
+	r.checkCertificate()
+	if n := strings.Count(logs.String(), "expires soon"); n != 1 {
+		t.Fatalf("warnings=%d, want 1 within a day:\n%s", n, logs.String())
+	}
+	now = now.Add(25 * time.Hour)
+	r.checkCertificate()
+	if n := strings.Count(logs.String(), "expires soon"); n != 2 {
+		t.Fatalf("warnings=%d, want 2 after a day", n)
 	}
 }

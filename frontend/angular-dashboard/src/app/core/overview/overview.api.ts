@@ -18,6 +18,8 @@ export interface HomeSecurity {
   /** Counted findings (open or acknowledged) by severity. */
   openFindings: Partial<Record<'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFORMATIONAL', number>>;
   kevFindings: number;
+  /** M21: CVEs to verify, counted apart (never in openFindings). */
+  toVerifyFindings: number;
   devices: number;
   lastScanAt: string | null;
 }

@@ -307,6 +307,18 @@ public class DeviceRepository {
                 WHERE device_id = :source
                   AND person_id NOT IN (SELECT person_id FROM device_person_assignments WHERE device_id = :target)""")
                 .param("source", source).param("target", target).update(); // M24: keep the people
+        // M21: the CVE exclusions and their history follow the device; an active exclusion of the same
+        // CVE already on the target wins, the other one goes with the source (findings unlinked first)
+        jdbc.sql("""
+                UPDATE vulnerability_exclusions x SET device_id = :target
+                WHERE x.device_id = :source
+                  AND (x.revoked_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM vulnerability_exclusions t
+                       WHERE t.device_id = :target AND t.cve_id = x.cve_id AND t.revoked_at IS NULL))""")
+                .param("source", source).param("target", target).update();
+        jdbc.sql("""
+                UPDATE findings SET exclusion_id = NULL
+                WHERE exclusion_id IN (SELECT id FROM vulnerability_exclusions WHERE device_id = :source)""")
+                .param("source", source).update();
         jdbc.sql("DELETE FROM devices WHERE id = :source").param("source", source).update();
     }
 

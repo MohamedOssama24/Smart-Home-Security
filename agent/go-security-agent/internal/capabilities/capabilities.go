@@ -48,6 +48,8 @@ type Report struct {
 	// RouterIntegrations lists the router integrations configured by the owner on this agent
 	// ("TR064", "SNMP"); never their settings or credentials.
 	RouterIntegrations []string `json:"routerIntegrations"`
+	// DeviceControl lists the interactions with the devices enabled by the owner ("HA_NOTIFY", M25).
+	DeviceControl []string `json:"deviceControl,omitempty"`
 }
 
 // Interface is a usable network interface of the host (up, not loopback, with an address).
@@ -138,5 +140,6 @@ func Hash(ifaces []Interface) string {
 // Equal reports whether two reports describe the same capabilities.
 func Equal(a, b Report) bool {
 	return a.Privileged == b.Privileged && a.ARP == b.ARP && a.ICMP == b.ICMP &&
-		slices.Equal(a.Warnings, b.Warnings) && slices.Equal(a.RouterIntegrations, b.RouterIntegrations)
+		slices.Equal(a.Warnings, b.Warnings) && slices.Equal(a.RouterIntegrations, b.RouterIntegrations) &&
+		slices.Equal(a.DeviceControl, b.DeviceControl)
 }

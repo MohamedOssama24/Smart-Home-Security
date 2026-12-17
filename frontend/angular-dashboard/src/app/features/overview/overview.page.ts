@@ -88,6 +88,9 @@ const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const;
                 @if (s.kevFindings) {
                   <span class="badge err" data-testid="kev">{{ s.kevFindings }} KEV</span>
                 }
+                @if (s.toVerifyFindings) {
+                  <span class="badge" data-testid="to-verify">{{ 'overview.toVerify' | transloco: { count: s.toVerifyFindings } }}</span>
+                }
                 @if (!countedTotal(h)) {
                   <span class="muted small">{{ 'overview.noFindings' | transloco }}</span>
                 }

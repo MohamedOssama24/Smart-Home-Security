@@ -75,13 +75,15 @@ public class ReportService implements DisposableBean {
     private final Clock clock;
     private final int maxPerHomePerDay;
     private final BrandingService branding;
+    private final com.shsc.vulnintel.VendorSupport vendors;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public ReportService(ReportRepository reports, ReportRenderer renderer, ScanRepository scans, HomeRepository homes,
             AccessPolicy access, AuditLog audit, TenantScope tenantScope, TransactionTemplate tx, JsonMapper json,
-            Clock clock, BrandingService branding,
+            Clock clock, BrandingService branding, com.shsc.vulnintel.VendorSupport vendors,
             @Value("${shsc.reports.max-per-home-per-day:20}") int maxPerHomePerDay) {
         this.branding = branding;
+        this.vendors = vendors;
         this.reports = reports;
         this.renderer = renderer;
         this.scans = scans;
@@ -166,17 +168,34 @@ public class ReportService implements DisposableBean {
             analyzed = detail.path("hostsAnalyzed").asInt();
         }
         List<ReportData.Finding> findings = reports.findings(r.homeId()).stream()
-                .map(f -> new ReportData.Finding(f.titleKey(), f.recommendationKey(), params(f.paramsJson()),
+                .map(f -> new ReportData.Finding(f.titleKey(), f.recommendationKey(), withVendor(params(f.paramsJson())),
                         f.severity(), f.type(), f.status(), f.deviceName(), f.deviceIp()))
                 .toList();
         List<ReportData.Device> devices = reports.devices(r.homeId()).stream()
                 .map(d -> new ReportData.Device(d.name(), d.ip(), d.category(), d.manufacturer())).toList();
+        List<ReportData.ExcludedCve> exclusions = reports.exclusions(r.homeId()).stream()
+                .map(x -> new ReportData.ExcludedCve(x.cveId(), x.deviceName(), x.deviceIp(), x.reason(), x.note(),
+                        x.createdAt()))
+                .toList();
         return new ReportData(r.id(), r.locale(), home.name(), zone(home.timezone()), clock.instant(),
                 scan.profile(), scan.completedAt(),
                 score == null ? null : score.score(), score == null ? null : score.riskLevel(),
                 score == null ? null : score.rating(), score == null ? null : score.notComputedReason(),
                 score == null ? null : score.coverage().doubleValue(), score != null && score.provisional(),
-                discovered, analyzed, findings, devices, branding.reportBrandName().orElse(null));
+                discovered, analyzed, findings, devices, branding.reportBrandName().orElse(null), exclusions);
+    }
+
+    /** M21: the vendor's page (curated list) of a CVE finding, as parameters vendorName / supportUrl. */
+    private Map<String, Object> withVendor(Map<String, Object> params) {
+        if (!(params.get("vendor") instanceof String vendor)) {
+            return params;
+        }
+        return vendors.of(vendor).map(v -> {
+            Map<String, Object> out = new java.util.LinkedHashMap<>(params);
+            out.put("vendorName", v.name());
+            out.put("supportUrl", v.url());
+            return out;
+        }).orElse(params);
     }
 
     @Transactional

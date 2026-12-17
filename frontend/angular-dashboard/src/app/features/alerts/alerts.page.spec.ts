@@ -23,6 +23,10 @@ const ALERTS: Alert[] = [
     payload: { count: 1, devices: [{ id: 'd9', name: 'mock-tv', ip: '192.168.60.9' }] } },
   { ...base, id: 'a4', type: 'AGENT_OFFLINE', severity: 'MEDIUM', occurrences: 1, deviceId: null,
     payload: { agentName: 'mock-agent' }, resolvedAt: '2026-11-18T10:30:00Z' },
+  { ...base, id: 'a5', type: 'KEV_TO_VERIFY', severity: 'HIGH', occurrences: 1,
+    payload: { titleKey: 'findings.rule.cve-version-match.title',
+      params: { cve: 'CVE-2099-7301', product: 'OpenSSH', version: '6.6p1', kev: 1 }, findingType: 'VULNERABILITY_TO_VERIFY',
+      verification: 'TO_VERIFY', knownExploited: true, deviceName: 'mock-nas', deviceIp: '192.168.60.5' } },
 ];
 
 describe('AlertsPage', () => {
@@ -49,7 +53,16 @@ describe('AlertsPage', () => {
       'Il punteggio è sceso a 58/100 (-15 punti)',
       'Nuovo dispositivo in rete: mock-tv',
       'Agent "mock-agent" non raggiungibile da più di 15 minuti',
+      'Vulnerabilità sfruttata attivamente, da verificare: CVE-2099-7301 in OpenSSH 6.6p1',
     ]);
+    // ADR-091: KEV service CVE to verify, never shown as confirmed, opens the vulnerabilities page
+    const kev = page.querySelector('[data-testid="alert-a5"]')!;
+    expect(kev.querySelector('[data-testid="alert-kev"]')!.textContent).toContain('Sfruttata attivamente');
+    expect(kev.querySelector('[data-testid="alert-to-verify"]')!.textContent).toContain('Da verificare');
+    expect(kev.querySelector('[data-testid="alert-kev-note"]')!.textContent).toContain('Non confermata');
+    expect(kev.textContent).not.toContain('Confermata');
+    expect(kev.querySelector('a')!.getAttribute('href')).toBe('/homes/h1/vulnerabilities');
+    expect(page.querySelector('[data-testid="alert-a1"] [data-testid="alert-to-verify"]')).toBeNull();
     const first = page.querySelector('[data-testid="alert-a1"]')!;
     expect(first.classList).toContain('unread');
     expect(first.textContent).toContain('Ripetuto 3 volte');
@@ -77,7 +90,7 @@ describe('AlertsPage', () => {
 
 describe('AlertPreferencesPage', () => {
   const TYPES: AlertType[] = ['NEW_FINDING', 'FINDING_RESOLVED', 'SCORE_DROPPED', 'NEW_DEVICE', 'SCAN_FAILED',
-    'AGENT_OFFLINE'];
+    'AGENT_OFFLINE', 'KEV_TO_VERIFY'];
   const PREFS: NotificationPreference[] = TYPES.flatMap((type): NotificationPreference[] => [
     { type, channel: 'DASHBOARD', enabled: true, minSeverity: 'INFO' },
     { type, channel: 'EMAIL', enabled: true, minSeverity: 'MEDIUM' },
@@ -95,7 +108,7 @@ describe('AlertPreferencesPage', () => {
     await settle();
     fixture.detectChanges();
     const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelectorAll('[data-testid="preferences"] tbody tr')).toHaveLength(6);
+    expect(page.querySelectorAll('[data-testid="preferences"] tbody tr')).toHaveLength(7);
 
     const min = page.querySelector('[data-testid="NEW_DEVICE-EMAIL-min"]') as HTMLSelectElement;
     min.value = 'LOW';
@@ -109,7 +122,7 @@ describe('AlertPreferencesPage', () => {
     const put = await nextRequest(http, '/api/v1/notification-preferences');
     expect(put.request.method).toBe('PUT');
     const items = put.request.body.items as NotificationPreference[];
-    expect(items).toHaveLength(12);
+    expect(items).toHaveLength(14);
     expect(items).toContainEqual({ type: 'NEW_DEVICE', channel: 'EMAIL', enabled: true, minSeverity: 'LOW' });
     expect(items).toContainEqual({ type: 'FINDING_RESOLVED', channel: 'DASHBOARD', enabled: false, minSeverity: 'INFO' });
     put.flush(items);

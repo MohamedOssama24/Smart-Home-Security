@@ -46,14 +46,16 @@ public class FindingService {
     private static final Set<String> COUNTED = Set.of("OPEN", "ACKNOWLEDGED");
     private static final Set<String> SEVERITIES = Set.of("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL");
     private static final Set<String> TYPES = Set.of("CONFIRMED_VULNERABILITY", "POTENTIAL_RISK",
-            "SUSPICIOUS_CONFIGURATION", "UNVERIFIED_INFORMATION");
+            "SUSPICIOUS_CONFIGURATION", "UNVERIFIED_INFORMATION", "VULNERABILITY_TO_VERIFY");
 
+    /** exclusions (M21): active exclusions of the device's CVEs, by CVE. */
     public record FindingDetail(Finding finding, List<Evidence> evidence, List<DeviceVulnerability> matches,
-            List<CveDetail> vulnerabilities) {
+            List<CveDetail> vulnerabilities, java.util.Map<String, VulnerabilityExclusionRepository.Exclusion> exclusions) {
     }
 
     private final FindingRepository findings;
     private final VulnerabilityRepository vulnerabilities;
+    private final VulnerabilityExclusionRepository exclusions;
     private final HomeRepository homes;
     private final AccessPolicy access;
     private final AuditLog audit;
@@ -61,8 +63,10 @@ public class FindingService {
     private final AlertService alerts;
     private final Clock clock;
 
-    public FindingService(FindingRepository findings, VulnerabilityRepository vulnerabilities, HomeRepository homes,
-            AccessPolicy access, AuditLog audit, RiskService risk, AlertService alerts, Clock clock) {
+    public FindingService(FindingRepository findings, VulnerabilityRepository vulnerabilities,
+            VulnerabilityExclusionRepository exclusions, HomeRepository homes, AccessPolicy access, AuditLog audit,
+            RiskService risk, AlertService alerts, Clock clock) {
+        this.exclusions = exclusions;
         this.risk = risk;
         this.alerts = alerts;
         this.findings = findings;
@@ -109,6 +113,11 @@ public class FindingService {
             throw new ApiException(HttpStatus.CONFLICT, "FINDING_RESOLVED",
                     "A resolved finding reopens by itself if a later scan detects it again.");
         }
+        if (f.exclusionId() != null) {
+            // M21: dismissed by the exclusion of its CVE; reinstating the CVE reopens it
+            throw new ApiException(HttpStatus.CONFLICT, "FINDING_EXCLUDED_BY_CVE",
+                    "The CVE of this finding is excluded for the device: reinstate the CVE to change it.");
+        }
         String text = reason == null || reason.isBlank() ? null : reason.strip();
         if (text != null && text.length() > 500) {
             throw ApiException.badRequest("INVALID_REASON", "The reason is at most 500 characters.");
@@ -134,7 +143,8 @@ public class FindingService {
     private FindingDetail detailOf(Finding f) {
         List<DeviceVulnerability> matches = findings.vulnerabilities(f.id());
         List<String> ids = matches.stream().map(DeviceVulnerability::cveId).distinct().limit(50).toList();
-        return new FindingDetail(f, findings.evidence(f.id(), MAX_EVIDENCE), matches, vulnerabilities.details(ids));
+        return new FindingDetail(f, findings.evidence(f.id(), MAX_EVIDENCE), matches, vulnerabilities.details(ids),
+                matches.isEmpty() ? java.util.Map.of() : exclusions.activeOf(f.deviceId()));
     }
 
     private static String value(String raw, Set<String> allowed, String field) {

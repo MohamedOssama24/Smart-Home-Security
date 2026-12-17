@@ -12,6 +12,7 @@ L'agent **non avvia scansioni e non invia pacchetti di rete**: in questa milesto
 | `shsc-agent service install\|uninstall\|start\|stop\|status` | gestione del servizio di sistema (install/uninstall/start/stop richiedono amministratore/root; `status` no) |
 | `shsc-agent diagnose [--json] [--offline]` | capabilities, interfacce, stato della coda locale e raggiungibilità del backend |
 | `shsc-agent status` · `rotate-key` · `version` | invariati dalla Milestone 3 |
+| `shsc-agent trust add-ca --ca-file F [--skip-check]` · `trust list` | ADR-088: aggiunge certificati CA (solo `CA:TRUE`, validi) a `ca.pem` senza togliere i presenti; prima di salvare verifica il backend con il nuovo insieme; precedente in `ca.pem.prev`; effetto al login successivo, senza riavvio. `list` mostra soggetto, scadenza e SHA-256. L'agent avvisa nel log, una volta al giorno, se il certificato del backend scade entro 14 giorni |
 
 Codici di uscita: `0` ok · `1` errore · `2` uso errato · `3` **agent revocato** · `4` agent non registrato. I gestori di servizio sono configurati per **non** riavviare con 3 e 4.
 

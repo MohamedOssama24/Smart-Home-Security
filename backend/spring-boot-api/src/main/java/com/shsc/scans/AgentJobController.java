@@ -107,7 +107,15 @@ public class AgentJobController {
             @Size(max = 64) @Pattern(regexp = TEXT) String swVersion,
             @NotNull @Pattern(regexp = "ZIGBEE|ZWAVE|MATTER|THREAD|BLUETOOTH|IP|OTHER") String protocol,
             @Size(max = 8) List<@NotNull @Pattern(regexp = "[0-9a-f]{2}(:[0-9a-f]{2}){5}") String> macs,
-            @NotNull @Min(0) @Max(10_000) Integer entities) {
+            @NotNull @Min(0) @Max(10_000) Integer entities,
+            // M25 (ADR-084): entity domains and notify service of the device, null for older agents
+            @Size(max = 32) List<@NotNull @Pattern(regexp = "[a-z_]{1,32}") String> domains,
+            @Pattern(regexp = "(notify[.])?[a-z0-9_]{1,100}") String notifyService,
+            // ADR-085: private IPv4 addresses reported by its entities, null for older agents
+            @Size(max = 8) List<@NotNull @Pattern(regexp = "((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])") String> ips,
+            // ADR-086: how Home Assistant ties the notify target to the device, and its id there
+            @Pattern(regexp = "ENTITY_DEVICE|CONFIG_ENTRY") String notifyEvidence,
+            @Pattern(regexp = "[0-9a-zA-Z_-]{1,64}") String haDeviceId) {
     }
 
     /** Read-only inventory of the Home Assistant configured by the owner on the agent. */
@@ -205,7 +213,10 @@ public class AgentJobController {
         Inventory inventory = ha == null ? null : new Inventory(ha.ip(), ha.version(), ha.https(), ha.observedAt(),
                 ha.devices().stream().map(d -> new GatewayDevice(blank(d.name()), blank(d.manufacturer()),
                         blank(d.model()), blank(d.swVersion()), d.protocol(),
-                        d.macs() == null ? List.of() : d.macs().stream().distinct().toList(), d.entities()))
+                        d.macs() == null ? List.of() : d.macs().stream().distinct().toList(), d.entities(),
+                        d.domains() == null ? List.of() : d.domains().stream().distinct().toList(), d.notifyService(),
+                        d.ips() == null ? List.of() : d.ips().stream().distinct().toList(), d.notifyEvidence(),
+                        d.haDeviceId()))
                         .toList(),
                 Boolean.TRUE.equals(ha.truncated()));
         // the hash covers everything stored; batches without ports keep the M6-M8 hash

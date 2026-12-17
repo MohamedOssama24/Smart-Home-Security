@@ -9,6 +9,9 @@ import { DeviceImage, DeviceImagesApi, IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_TYPE
 import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
 import { PeopleApi, Person, PersonDevice } from '../../core/people/people.api';
 import { PortTableComponent } from '../scans/port-table.component';
+import { ControlApi, DeviceCapabilities } from '../../core/control/control.api';
+import { DeviceInteractionComponent, HomeMessagesComponent } from './device-control.component';
+import { latestScanId } from '../network-map/network-layout';
 
 /**
  * Device inventory of a home (Milestone 8): what was identified, how confidently and from
@@ -17,7 +20,7 @@ import { PortTableComponent } from '../scans/port-table.component';
  */
 @Component({
   selector: 'app-devices-page',
-  imports: [RouterLink, TranslocoPipe, LocalizedDatePipe, PortTableComponent],
+  imports: [RouterLink, TranslocoPipe, LocalizedDatePipe, PortTableComponent, DeviceInteractionComponent, HomeMessagesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 6px; vertical-align: middle; margin-right: 6px; }
@@ -43,6 +46,7 @@ import { PortTableComponent } from '../scans/port-table.component';
               <th>{{ 'devices.mac' | transloco }}</th>
               <th>{{ 'devices.manufacturer' | transloco }}</th>
               @if (canReadPeople()) { <th>{{ 'people.person' | transloco }}</th> }
+              <th>{{ 'control.column' | transloco }}</th>
               <th>{{ 'devices.lastSeen' | transloco }}</th>
               <th></th>
             </tr>
@@ -74,6 +78,13 @@ import { PortTableComponent } from '../scans/port-table.component';
                     } @empty { — }
                   </td>
                 }
+                <td [attr.data-testid]="'caps-' + d.id">
+                  @if (capabilities().get(d.id); as c) {
+                    <span class="badge" [class.ok]="c.read.status === 'SUPPORTED'" [title]="'control.read' | transloco">{{ 'control.short.read' | transloco }}</span>
+                    <span class="badge" [class.ok]="c.command.status === 'SUPPORTED'" [title]="'control.command' | transloco">{{ 'control.short.command' | transloco }}</span>
+                    <span class="badge" [class.ok]="c.message.status === 'SUPPORTED'" [class.warn]="c.message.status === 'DISABLED'" [title]="'control.message' | transloco">{{ 'control.short.message' | transloco }}</span>
+                  } @else { — }
+                </td>
                 <td>
                   {{ d.lastSeenAt | appDate: 'short' }}
                   @if (latestScanId() && d.lastScanId !== latestScanId()) {
@@ -101,6 +112,10 @@ import { PortTableComponent } from '../scans/port-table.component';
         </ul>
         <p class="muted small">{{ 'people.privacyNote' | transloco }}</p>
       }
+    </section>
+
+    <section class="card wide" data-testid="home-messages">
+      <app-home-messages [homeId]="homeId()" [canSend]="canMessage()" />
     </section>
 
     @if (selected(); as d) {
@@ -171,6 +186,9 @@ import { PortTableComponent } from '../scans/port-table.component';
             </select>
           </label>
         }
+
+        <app-device-interaction [capabilities]="capabilities().get(d.id) ?? null" [canSend]="canMessage()"
+          [canManageLink]="canClassify()" [homeId]="homeId()" (linkChanged)="loadCapabilities()" />
 
         @if (canReadPeople()) {
           <h3>{{ 'people.title' | transloco }}</h3>
@@ -422,6 +440,23 @@ export class DevicesPage implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly imagesApi = inject(DeviceImagesApi);
   private readonly peopleApi = inject(PeopleApi);
+  private readonly controlApi = inject(ControlApi);
+
+  /** What each device supports (M25): read, commands, messages. */
+  readonly capabilities = signal<Map<string, DeviceCapabilities>>(new Map());
+
+  canMessage(): boolean {
+    return this.auth.hasPermission('device:message');
+  }
+
+  async loadCapabilities(): Promise<void> {
+    try {
+      const list = await firstValueFrom(this.controlApi.capabilities(this.homeId()));
+      this.capabilities.set(new Map(list.map((c) => [c.deviceId, c])));
+    } catch (error) {
+      this.problem.set(toApiProblem(error));
+    }
+  }
 
   /** Route parameter :id (component input binding). */
   readonly homeId = input.required<string>({ alias: 'id' });
@@ -429,15 +464,7 @@ export class DevicesPage implements OnInit, OnDestroy {
   readonly categories = DEVICE_CATEGORIES.filter((c) => c !== 'UNKNOWN_DEVICE');
   readonly devices = signal<Device[]>([]);
   /** Scan of the most recently seen device: the last scan that found anything in the home. */
-  readonly latestScanId = computed(() => {
-    let latest: Device | null = null;
-    for (const d of this.devices()) {
-      if (d.lastScanId && (!latest || d.lastSeenAt > latest.lastSeenAt)) {
-        latest = d;
-      }
-    }
-    return latest?.lastScanId ?? null;
-  });
+  readonly latestScanId = computed(() => latestScanId(this.devices()));
   readonly selected = signal<Device | null>(null);
   readonly busy = signal(false);
   readonly problem = signal<ApiProblem | null>(null);
@@ -556,6 +583,7 @@ export class DevicesPage implements OnInit, OnDestroy {
     void this.run(async () => this.devices.set(await firstValueFrom(this.api.list(this.homeId()))));
     void this.loadImages();
     void this.loadPeople();
+    void this.loadCapabilities();
   }
 
   ngOnDestroy(): void {

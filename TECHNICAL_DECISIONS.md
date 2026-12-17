@@ -743,6 +743,97 @@ Con il disegno da codice, il test snapshot verifica testo e layout senza un moto
 - Le modifiche alla configurazione Sophos richiedono il riavvio dell'agent; la tabella è in memoria e si svuota al riavvio.
 - Verificato solo con dati MOCK: nessun contatto con il dominio o il firewall reali (rete 192.168.1.0/24 non autorizzata per i test).
 
+## ADR-084 — Interazione con i dispositivi: capacità e messaggi tramite Home Assistant (M25, parte 1)
+
+**Contesto**:
+- L'utente vuole selezionare un dispositivo dalla dashboard e mostrargli un messaggio (es. avviso sullo schermo della TV), inviare un avviso a tutti i compatibili con anteprima e conferma, e sapere per ogni dispositivo se supporta lettura, comandi e messaggi, senza funzioni simulate.
+- Vincoli:
+  - il backend non contatta la LAN;
+  - sola lettura predefinita;
+  - credenziali solo sull'agent;
+  - reti autorizzate;
+  - audit;
+  - nessuna nuova dipendenza né servizio a pagamento.
+
+**Decisione**:
+- **Capacità**: calcolate dal backend solo da evidenze:
+  - protocolli rilevati dalle scansioni (lettura);
+  - domini delle entità di Home Assistant (comandi, solo rilevati in questa parte);
+  - servizio `notify` di Home Assistant del dispositivo più abilitazione sull'agent (messaggi).
+- **Collegamento a Home Assistant**: per MAC; per nome solo se il dispositivo in Home Assistant non ha MAC e la corrispondenza è unica, mostrato come "da verificare".
+- **Primo canale**: i servizi `notify.*` di Home Assistant.
+  - Copre TV (LG webOS, Android TV), telefoni e tablet (app Companion) e altre integrazioni con notifiche, con la sola API REST già usata dalla M15.
+  - Scartati per ora i protocolli diretti: LG SSAP e Samsung richiedono WebSocket e abbinamento sul TV, quindi una nuova dipendenza; Kodi JSON-RPC richiede credenziali per dispositivo. Arriveranno nella parte 3, con un ADR ciascuno.
+- **Trasporto**:
+  - il messaggio è un job firmato Ed25519 con la chiave delle scansioni (`kind: DEVICE_MESSAGE`), sullo stesso long-poll;
+  - include le reti autorizzate e scade in 10 minuti;
+  - l'esito torna dalla coda persistente dell'agent.
+- **Sola lettura predefinita**:
+  - l'agent invia solo se il proprietario ha eseguito `shsc-agent messages enable` (file `control.json`) e Home Assistant è configurato; lo comunica nell'heartbeat (`deviceControl: ["HA_NOTIFY"]`);
+  - l'agent chiama soltanto `notify.<servizio>`, con nome limitato a `[a-z0-9_]` e verificato in `GET /api/services`.
+- **Autorizzazione**:
+  - nuovo permesso `device:message`;
+  - `confirm: true` obbligatorio;
+  - l'invio a tutti richiede il `previewToken` dell'anteprima (SHA-256 di testo e destinatari);
+  - 60 messaggi all'ora per casa, 50 destinatari per invio.
+- **Separazione dalle notifiche al proprietario**: tabella `device_messages` (V025), API e interfaccia distinte da avvisi, e-mail e push.
+- **Audit**: `DEVICE_MESSAGE_SENT`, `DEVICE_MESSAGE_BROADCAST`, `DEVICE_MESSAGE_DELIVERY`, senza testo.
+
+**Conseguenze**:
+- Un dispositivo senza integrazione Home Assistant con notifiche risulta "Non supportato", con motivo e alternative.
+- `SENT` significa accettato da Home Assistant, non letto.
+- Il token di Home Assistant (amministrativo per natura) ora serve anche a scrivere, ma solo per `notify` e solo dopo abilitazione locale.
+- Le notifiche dell'app Companion passano dal servizio push di Home Assistant.
+- Verificato solo con dati MOCK. La prova reale richiede un Home Assistant in una rete autorizzata (oggi `172.20.204.0/22`).
+
+**Revisione 2026-11-20 (verifica prima della parte 2)**: si dichiarano comandi e messaggi solo con un'associazione verificabile.
+- Collegamento SHSC ↔ Home Assistant solo per MAC uno a uno. Per nome diventa `LINK_NOT_VERIFIED`; con più corrispondenze diventa `AMBIGUOUS_LINK`.
+- Servizio notify solo `mobile_app_<nome>` dell'app Companion. I servizi legacy con il nome del dispositivo (LG webOS, Android TV) non sono più associati.
+- Un servizio che finirebbe su due dispositivi non viene assegnato a nessuno.
+- Effetto: le TV via Home Assistant e i telefoni senza MAC non ricevono messaggi. Superato da ADR-085, che aggiunge collegamenti automatici verificabili.
+
+## ADR-085 — Collegamento automatico e verificabile dei dispositivi a Home Assistant (M25)
+**Contesto**: l'utente vuole che l'associazione sia automatica, non manuale. Il solo MAC esclude i telefoni Companion e le TV, perché Home Assistant spesso non ne conosce il MAC.
+
+**Decisione**:
+- **Dispositivo ↔ Home Assistant per IP**: l'agent legge, con un template di sola lettura, gli IPv4 privati che le entità del dispositivo riportano (stato, oppure attributi `ip`/`ip_address`/`host`). Il backend li salva in `scan_gateway_devices.ips` (V026) e collega il dispositivo SHSC visto a quell'indirizzo nella **stessa scansione** (`device_addresses.last_scan_id`). Valgono le stesse regole uno a uno del MAC; il MAC prevale se coincide, un conflitto rende il collegamento ambiguo.
+- **Destinazione notify**, in quest'ordine, senza mai somiglianza di nome:
+  1. l'unica entità `notify.*` del dispositivo, inviata con `notify.send_message` e `entity_id`;
+  2. `mobile_app_<slug>` dell'app Companion;
+  3. per `webostv`, il servizio legacy con lo slug del titolo della voce di configurazione, se la voce ha un solo dispositivo.
+- **Vincoli**: `notify_service` e `device_messages.target` ammettono `notify.<oggetto>`. L'agent ricontrolla l'esistenza dell'entità (`GET /api/states/<entità>`) prima di inviare.
+- **Template**: quelli delle evidenze sono separati e facoltativi; se falliscono su un Home Assistant vecchio, l'inventario resta valido.
+- **Privacy**: gli indirizzi pubblici sono scartati dall'agent.
+
+**Conseguenze**:
+- I telefoni Android con il sensore IP Wi-Fi, i dispositivi con un'entità `notify` e le TV LG webOS ricevono messaggi senza intervento dell'utente. *Superato da ADR-086 (revisione 2026-11-23): un dispositivo collegato solo per IP riceve messaggi solo dopo la conferma dell'utente; senza conferma serve un MAC in Home Assistant.*
+- Restano esclusi gli iPhone senza IP né MAC in Home Assistant e "Notifications for Android TV", che non crea un dispositivo.
+- Nessuna nuova dipendenza.
+- Provato solo con dati MOCK.
+
+## ADR-086 — Collegamenti a Home Assistant con stato, verifica prima dell'invio e mappa per rete (M25)
+**Data**: 2026-11-20 · **Stato**: proposto (in attesa di approvazione)
+
+**Contesto**: con ADR-085 il collegamento per IP valeva solo per la scansione corrente, senza storia né stato; una destinazione `mobile_app_` era attribuita dal nome del dispositivo; tra scansione e invio non si verificava che la destinazione appartenesse ancora allo stesso dispositivo. L'utente chiede stati separati (verificato, probabile, non verificato), sospensione su cambio IP o ambiguità, correzione manuale facoltativa con audit, verifica prima di ogni invio, e una mappa che permetta di scegliere la rete senza perdere i dispositivi delle scansioni precedenti.
+
+**Decisione**:
+- **Collegamenti conservati** (`device_links`, V027, RLS): dispositivo, id del dispositivo in Home Assistant (inviato dall'agent), tipo, fonte, stato, motivo, evidenza (MAC o IP), scansione di origine e ultima, date. Ogni cambio è un evento in `device_link_events` (scansione o utente). Riconciliazione alla fine di ogni scansione con Home Assistant (`LinkPlanner`, funzione pura):
+  - MAC uno a uno → `VERIFIED`; IP uno a uno → `PROBABLE`, qualunque sia il numero di scansioni coerenti (revisione 2026-11-23): diventa `VERIFIED` solo con la conferma dell'utente o con un MAC dei due lati; un collegamento IP automatico già `VERIFIED` con la regola precedente torna `PROBABLE` (motivo `IP_ONLY`) alla prima scansione che lo rivede; nome → `UNVERIFIED`;
+  - `SUSPENDED` per `IP_CHANGED`, `REASSIGNED` (DHCP), `CONTRADICTED`, `AMBIGUOUS`, `MAC_NOT_SEEN`, `NAME_CHANGED`, `SUPERSEDED`; un sospeso torna `PROBABLE`, mai `VERIFIED` subito;
+  - senza nuove evidenze (dispositivo non visto) lo stato non cambia;
+  - il MAC è prova affidabile solo se Home Assistant lo riporta come connessione `mac` del dispositivo, coincide con il MAC principale o di un'interfaccia nell'inventario, la corrispondenza è uno a uno e la coppia non è revocata. I MAC randomizzati (amministrati localmente) oggi valgono come gli altri: identità accettabile (stesso indirizzo hardware sui due lati), stabilità no (rotazione → `MAC_NOT_SEEN`). Dettagli in docs/31.
+- **Utente** (facoltativo, `device:classify`, conferma esplicita, audit `DEVICE_LINK_*`): conferma, revoca (mai ripristinata automaticamente), correzione verso un dispositivo dell'ultimo inventario. I collegamenti dell'utente restano finché una scansione non li contraddice.
+- **Solo `VERIFIED`** abilita comandi e messaggi.
+- **Attribuzione della destinazione**: l'agent invia `notifyEvidence` (`ENTITY_DEVICE`: entità del registro del dispositivo; `CONFIG_ENTRY`: servizio legacy chiamato come la voce di configurazione con quel solo dispositivo, per `mobile_app` e `webostv`). Il binding per nome del dispositivo è rimosso. Senza evidenza il backend non usa la destinazione (`NOTIFY_NOT_ATTRIBUTED`).
+- **Verifica prima dell'invio**: il messaggio salva `ha_device_id`; quando l'agent prende il job il backend ricalcola collegamento e destinazione (`LINK_CHANGED`, `TARGET_CHANGED`, il messaggio non parte); l'agent rilegge le evidenze da Home Assistant e invia solo se la destinazione è ancora di quel dispositivo e di nessun altro (`NOTIFY_TARGET_MISMATCH`).
+- **Mappa**: selettore delle reti autorizzate; all'inizio quella dell'ultima scansione; per la rete scelta tutti i dispositivi di tutte le scansioni, con il numero di quelli non visti dall'ultima scansione che l'ha coperta. Sostituisce il filtro "solo ultima scansione" di ADR-085.
+
+**Conseguenze**:
+- Un telefono collegato solo per IP non riceve messaggi finché l'utente non conferma il collegamento (o Home Assistant non conosce il suo MAC): un indirizzo può passare a un altro dispositivo (DHCP, telefono spento con sensore IP non aggiornato), quindi non basta ripeterlo.
+- I collegamenti partono dalla prima scansione dopo V027.
+- L'invio richiede l'agent con questa modifica (job con `haDeviceId`, evidenze; non ancora ricompilato né distribuito); con un agent precedente nessuna destinazione è attribuita, quindi nessun messaggio.
+- Nessuna nuova dipendenza. Provato solo con dati MOCK; app Flutter non aggiornata.
+
 ## ADR-087 — Nginx 1.30.7 per CVE-2026-123633 e CVE-2026-123007 (2026-11-22)
 
 **Contesto**: il 18/11/2026 nginx ha pubblicato due vulnerabilità critiche in HTTP/2 (CVSS 9.2, esecuzione di codice senza autenticazione): CVE-2026-123007 (flow control, versioni 1.9.5–1.31.8) e CVE-2026-123633 (use-after-free, 1.19.7–1.31.8). SHSC usava `nginx:1.28-alpine` con `http2 on;`, quindi era esposto. La 1.28 era vulnerabile anche ad altri avvisi corretti nella stessa release (per esempio CVE-2026-118899, TLS 1.3).
@@ -753,3 +844,133 @@ Con il disegno da codice, il test snapshot verifica testo e layout senza un moto
 - Ogni ambiente deve ricostruire e ridistribuire l'immagine nginx; verificare `nginx -v` nel container in esecuzione e il digest dell'immagine, non solo il tag.
 - Nessuna modifica alla configurazione; `nginx -t` verificato come in CI.
 - Se in futuro non fosse possibile aggiornare subito, il ripiego è `http2 off;` nel blocco `server` HTTPS.
+
+## ADR-088 — CA locale per il certificato di sviluppo e fiducia aggiornabile dell'agent (2026-11-25)
+
+**Contesto**:
+- In sviluppo e nelle installazioni self-hosted nginx creava un certificato autofirmato valido 30 giorni.
+- Alla scadenza non lo rinnovava: lo script controllava solo che il file esistesse.
+- Rigenerarlo cambia la chiave, mentre l'agent si fida esattamente di quel certificato (`ca.pem` copiato alla registrazione, `--ca-file`). L'agent non aveva modo di aggiornare la fiducia senza registrarsi di nuovo.
+- Il certificato attuale scade il 16/12/2026: senza intervento l'agent non si collega più.
+
+**Decisione**:
+- **CA locale** (`shsc-tls`, solo con `SHSC_TLS_SELF_SIGNED=true`):
+  - creata una volta nel volume `tls-certs` (`ca/ca.pem`, `ca/ca.key` 0600, cartella 0700): P-256, `CA:TRUE, pathlen:0`, durata 5 anni;
+  - **mai sostituita automaticamente**: se manca uno dei due file è un errore, non una rigenerazione.
+- **Certificato del server** emesso dalla CA:
+  - durata 90 giorni, `CA:FALSE`, `serverAuth`; `fullchain.pem` contiene server + CA;
+  - nomi: `SHSC_PUBLIC_HOST`, `localhost`, `127.0.0.1`, `::1` e `SHSC_TLS_EXTRA_SANS` (per gli agent su altre macchine, per esempio `IP:172.20.204.10`), validati;
+  - rinnovato quando scade entro 30 giorni o quando cambiano i nomi;
+  - controllo all'avvio e ogni 12 ore (`20-tls-renewal.sh`). Al rinnovo, `nginx -s reload`: le connessioni aperte terminano con il certificato precedente, la CA non cambia. Un controllo fallito non ferma il ciclo, che riprova all'intervallo successivo.
+- **Sostituzione sicura** di chiave e certificato:
+  - un'esecuzione alla volta (lock con `mkdir`; un lock più vecchio di 10 minuti è di un'esecuzione morta e viene rimosso);
+  - la nuova coppia viene preparata in `.pending` e installata solo se chiave e certificato corrispondono (chiave pubblica uguale): prima la chiave, poi il certificato;
+  - all'esecuzione successiva una sostituzione interrotta viene completata; se la coppia installata non corrisponde viene emessa una coppia nuova; i file temporanei rimasti vengono cancellati;
+  - la CA nasce con un solo rename della cartella: completa o assente.
+- **Healthcheck**: nginx è `unhealthy` se il certificato servito scade entro 6 ore (ciclo di rinnovo fermo o rinnovo di produzione dimenticato).
+- **Transizione**: un certificato precedente non emesso dalla CA resta in uso fino a un giorno prima della scadenza. La CA viene creata subito, così si può aggiungere agli agent prima del passaggio automatico.
+- **Produzione** (`SHSC_TLS_SELF_SIGNED=false`): il certificato montato non viene mai modificato; un avviso se scade entro 30 giorni o se chiave e certificato non sembrano corrispondere. `SHSC_TLS_SELF_SIGNED=true` non va usato con certificati reali montati: verrebbero trattati come certificato precedente e sostituiti il giorno prima della scadenza.
+- **Agent**:
+  - `shsc-agent trust add-ca --ca-file F` aggiunge certificati CA (solo `CA:TRUE` e validi ora) a `ca.pem` senza togliere quelli presenti. `ca.pem` può contenerne più di uno: vale anche per gli agent già installati.
+  - Prima di salvare verifica che il backend sia raggiungibile con il nuovo insieme; con `--skip-check` se il backend è spento.
+  - Scrittura atomica, contenuto precedente in `ca.pem.prev`, idempotente; ripetere il comando dopo un'interruzione registra il file nello stato anche se non c'è nulla da aggiungere. Se non riesce a dare i file all'utente del servizio (Linux/macOS) termina con errore invece di ignorarlo.
+  - Effetto al login successivo, senza riavvio del servizio.
+  - `trust list` mostra i certificati con l'impronta SHA-256.
+  - L'agent registra quando scade la catena verificata e avvisa una volta al giorno se mancano meno di 14 giorni.
+
+**Conseguenze**:
+- Nessuna nuova registrazione per l'agent già installato: basta aggiungere la CA una volta, poi i rinnovi sono trasparenti.
+- Agent installati prima di questa versione: la CA si può accodare a mano a `ca.pem` (da amministratore), perché il loro client legge già tutti i certificati del file.
+- La chiave della CA sta nel volume `tls-certs` del container nginx. Chi compromette nginx può emettere certificati accettati dagli agent che si fidano della CA. Il rischio è limitato a sviluppo e self-hosted; in produzione si usa un certificato pubblico.
+- `docker compose down -v` cancella il volume e quindi la CA: gli agent vanno aggiornati con `trust add-ca`.
+- La scadenza della CA (5 anni) non è gestita automaticamente: l'avviso parte 30 giorni prima.
+- Il comando `trust` richiede lo stesso accesso alla cartella dello stato degli altri comandi. Restringerlo agli amministratori dipende dai permessi della cartella (attività A2, non inclusa).
+- Nessuna nuova dipendenza: openssl era già nell'immagine nginx.
+
+## ADR-089 — CVE confermate e da verificare, priorità ed esclusioni per singola CVE (M21, 2026-11-25)
+
+**Contesto**:
+- M10–M11 associavano le CVE solo a prodotto e versione dichiarati dai servizi di rete; il firmware e il CPE del dispositivo ricavati da M20 non venivano usati.
+- I rischi potenziali CVE pesavano 0,6 nel punteggio, mentre la specifica di M21 (docs/29) chiede che quanto non è confermato non lo influenzi.
+- EPSS era mostrato ma non usato; le spiegazioni erano generiche, senza tipo di debolezza (CWE) né pagina del produttore.
+- Le esclusioni erano possibili solo per problema: un problema "solo prodotto" raggruppa molte CVE e non si poteva escluderne una.
+
+**Decisione**:
+- **Confermata** solo se valgono tutte le condizioni:
+  1. identità del prodotto verificata: CPE del dispositivo `VERIFIED`, senza conflitti e uguale all'hardware del dizionario (non un alias); per un servizio, prodotto nel dizionario e versione ad alta confidenza di un servizio confermato (regola M10 invariata);
+  2. versione verificata: firmware `VERIFIED` senza conflitti, leggibile come versione NVD;
+  3. abbinamento a versione esatta o dentro un intervallo con limiti confrontabili;
+  4. configurazione NVD "AND": la piattaforma richiesta è l'hardware del dispositivo;
+  5. CVE non contestata (`** DISPUTED **`).
+- Altrimenti **da verificare** (`VULNERABILITY_TO_VERIFY`) con il primo motivo che impedisce la conferma: `CPE_CONFLICT`, `CPE_PROBABLE`, `CPE_ALIAS`, `FIRMWARE_UNKNOWN`, `FIRMWARE_CONFLICT`, `FIRMWARE_PROBABLE`, `VERSION_UNPARSABLE`, `SERVICE_UNCONFIRMED`, `VERSION_NOT_RELIABLE`, `PRODUCT_ONLY`, `PLATFORM_UNKNOWN`, `DISPUTED`.
+- Nessun abbinamento: produttore senza prodotto, prodotto non intero, versione nota fuori da ogni intervallo, CVE respinta, configurazione AND su altro hardware.
+- **Abbinamento sul dispositivo**: sezione `devices` del dizionario curato (hardware, alias, CPE del firmware, `versionPattern` facoltativo); il CPE del dispositivo deve corrispondere per intero. Nuove regole `cve.device-firmware` (una per CVE) e `cve.device-product-only` (gruppo senza versione). Un CPE ricavato da produttore e modello è sempre `PROBABLE` (ADR-076): una CVE hardware/firmware è confermata solo dopo la conferma dell'utente.
+- **Un problema per dispositivo e CVE**: vince l'abbinamento più forte (confermato, poi con versione, poi solo prodotto); a parità vince il servizio (M10), così i problemi esistenti non cambiano.
+- **Piattaforme**: la sincronizzazione NVD salva per ogni criterio AND i `vendor:product` degli altri componenti (`platform_cpes`, `*` = non memorizzabile, piattaforma sconosciuta).
+- **Rischio**: modello `2026.11-2`, `VULNERABILITY_TO_VERIFY` pesa 0; tutti gli altri pesi invariati. `POTENTIAL_RISK` resta per le regole di configurazione.
+- **Priorità** (solo ordinamento, mai nel punteggio): `6 × CVSS + 25 se KEV + fascia EPSS (0/5/10/15 sotto 0,01/0,1/0,5/da 0,5)`, massimo 100; P1 se KEV o ≥ 70, P2 ≥ 50, P3 ≥ 30, P4 sotto. Senza CVSS si usa 5,0 (segnalato). Calcolata alla lettura dai dati aggiornati ogni giorno; per le CVE da verificare è "indicativa".
+- **Rimedi** deterministici: `UPDATE_FIRMWARE` (versione corretta nota dall'intervallo NVD), `DISABLE_SERVICE` (CVE di un servizio), `ISOLATE_DEVICE` (KEV senza correzione nota), `CHECK_VENDOR`. Pagina del produttore da `vulnintel/vendor-support.json`: elenco curato, solo HTTPS e dominio del produttore verificati all'avvio, nessun servizio esterno.
+- **Spiegazioni CWE** IT/EN in `findings.cwe.*`, con testo generico se la CWE manca o non è in elenco.
+- **Esclusioni per singola CVE** (`vulnerability_exclusions`, V028, RLS):
+  - per un dispositivo di una casa di un tenant; nessuna esclusione globale per CVE;
+  - motivo (`FALSE_POSITIVE`, `VENDOR_PATCHED`, `NOT_APPLICABLE`, `MITIGATED`, `ACCEPTED_RISK`) e nota obbligatori, autore e data;
+  - righe mai modificate né cancellate (trigger): la revoca si registra una volta; le righe di (dispositivo, CVE) sono lo storico;
+  - effetto immediato: il problema della sola CVE diventa `FALSE_POSITIVE` o `ACCEPTED_RISK` legato all'esclusione (cambiarlo richiede di riattivare la CVE); da un problema che raggruppa più CVE la CVE viene tolta;
+  - riattivazione dell'utente con nota: i problemi chiusi dall'esclusione tornano `OPEN`;
+  - **riattivazione automatica** quando l'analisi abbina la CVE, dalla stessa origine, su una versione diversa (`VERSION_CHANGED`);
+  - audit `VULNERABILITY_EXCLUDED` / `VULNERABILITY_REINSTATED`; permesso `vulnerability:exclude` agli stessi ruoli di `finding:triage`.
+
+**Conseguenze**:
+- Il punteggio cambia solo per i problemi CVE da verificare (da 0,6 a 0). *Revisione 2026-11-25 (verifica M21)*: V028 converte i problemi CVE `POTENTIAL_RISK` già salvati in `VULNERABILITY_TO_VERIFY` (stessa classificazione di una nuova analisi, calcolo coerente per dati nuovi e esistenti); le istantanee di rischio già calcolate restano come storico. Le CVE da verificare non generano avvisi e nella Panoramica hanno un conteggio separato (`toVerifyFindings`), fuori da gravità e KEV.
+- Le piattaforme e le CVE dei nuovi dispositivi del dizionario arrivano con la prima sincronizzazione NVD dopo V028: fino ad allora le CVE AND restano da verificare.
+- Molte CVE di firmware IoT resteranno da verificare: intervalli NVD incompleti, firmware con numero di build, CPE non confermati. È una scelta voluta (0 falsi positivi tra le confermate).
+- Dizionario dei dispositivi e pagine dei produttori vanno mantenuti a mano e ricontrollati sul NVD a ogni rilascio; un dispositivo fuori dal dizionario non riceve CVE hardware/firmware.
+- Un backport del produttore non viene mai dedotto: si gestisce con un'esclusione `VENDOR_PATCHED`, che si annulla se la versione cambia.
+- Nessuna nuova dipendenza.
+- *Revisione*: la condizione 1 per i servizi è sostituita da ADR-090 (le CVE da banner non sono mai confermate).
+
+## ADR-090 — Le CVE lette dal banner di un servizio non sono mai confermate (M21, revisione, 2026-11-25)
+
+**Contesto**:
+- In ADR-089 una CVE di un servizio era confermata con prodotto nel dizionario, versione `HIGH` e servizio confermato: in pratica OpenSSH e Dropbear dal banner SSH.
+- Il banner dichiara la versione upstream, non il livello di patch. Le distribuzioni correggono le CVE nei loro pacchetti senza cambiarla: `OpenSSH_9.6p1 Ubuntu-3ubuntu13.5` è corretto per CVE-2024-6387 (USN-6859-1) anche se 9.6p1 è nell'intervallo vulnerabile. Alpine e RHEL fanno lo stesso senza alcun segno nel banner.
+- L'agent conservava già il banner completo (`evidence.banner`, `evidence.server`), ma l'analisi usava solo prodotto e versione: falso positivo "confermato" su ogni server Ubuntu/Debian aggiornato.
+
+**Decisione**:
+- Una CVE da banner è sempre **da verificare** (`VULNERABILITY_TO_VERIFY`, peso 0, nessun avviso). Motivi, nell'ordine: `PRODUCT_ONLY`, `SERVICE_UNCONFIRMED`, `VERSION_INCOMPLETE` (versione senza major.minor o non numerica, es. `9`, `for_Windows_8.1`), `SERVICE_DISTRO_BUILD` (banner di distribuzione o produttore: commento SSH dopo la versione, che OpenSSH/Dropbear upstream non inviano, o marcatori come Ubuntu, Debian, Raspbian, FreeBSD, Red Hat, `(Debian)` nell'intestazione HTTP), `VERSION_NOT_RELIABLE`, `PLATFORM_UNKNOWN`, `DISPUTED`, altrimenti `SERVICE_BANNER_ONLY`.
+- Il banner completo entra nelle evidenze del problema (`banner`). Agent invariato: un test fissa che il suffisso arrivi al backend.
+- La conferma resta solo per le CVE del firmware del dispositivo con CPE e firmware verificati (ADR-089), oppure si gestisce un backport con l'esclusione `VENDOR_PATCHED`.
+- Regola CVE versione 3. V029 riclassifica le CVE di servizio già confermate: tipo, confidenza `MEDIUM`, motivo `SERVICE_BANNER_ONLY`, righe `device_vulnerabilities`, avvisi aperti chiusi.
+
+**Alternative scartate**:
+- Confermare solo i banner senza suffisso: Alpine e RHEL correggono senza suffisso, resterebbero falsi positivi.
+- Confrontare il pacchetto di distribuzione con i tracker di sicurezza (Ubuntu USN, Debian Security Tracker, OVAL): nuova fonte dati e il banner non riporta sempre la revisione del pacchetto; possibile evoluzione futura con una nuova ADR.
+
+**Conseguenze**:
+- Le CVE di OpenSSH/Dropbear non pesano più nel punteggio e non generano avvisi "nuovo problema"; restano visibili come da verificare con il banner come evidenza. Eccezione per le CVE in KEV: ADR-091.
+- Nessuna nuova dipendenza; modello di rischio invariato (`2026.11-2`).
+- *Revisione*: V029 riclassifica solo le righe delle CVE di servizio prima confermate (salvate `CONFIRMED`, o senza verifica e legate a un problema confermato); i motivi già presenti (`PRODUCT_ONLY`, `VERSION_NOT_RELIABLE`...) restano.
+
+## ADR-091 — Avviso prioritario per le CVE di servizio da verificare presenti in KEV (M21, 2026-11-25)
+
+**Contesto**:
+- Con ADR-090 nessuna CVE da banner è confermata e nessuna genera avvisi: una CVE sfruttata attivamente (catalogo CISA KEV) su un servizio esposto passerebbe inosservata se la build non è corretta.
+
+**Decisione**:
+- Nuovo tipo di avviso `KEV_TO_VERIFY` (V030 aggiorna i vincoli di `alerts` e `notification_preferences`), permesso `finding:read`.
+- Generato al completamento della scansione per ogni problema `cve.version-match` aperto, visto dalla scansione, `VULNERABILITY_TO_VERIFY`, la cui CVE è oggi in `vulnerability_kev` (catalogo aggiornato, non il valore salvato nel problema).
+- Gravità `HIGH` (`CRITICAL` se la CVE è critica): l'avviso è prioritario anche per CVE di gravità media.
+- Chiave `kev-to-verify:<finding>`, separata da `finding:<id>`: un avviso per dispositivo e CVE, le scansioni successive aggiungono occorrenze; un vecchio `NEW_FINDING` dello stesso problema non lo assorbe.
+- Chiuso quando: la CVE esce dal catalogo KEV, il problema è risolto da una scansione (con l'avviso "problema risolto"), la CVE è esclusa o il problema segnato falso positivo / rischio accettato. Un problema non `OPEN` (escluso, accettato, già preso in carico) non genera un nuovo avviso.
+- Testo sempre "da verificare": titolo "Vulnerabilità sfruttata attivamente, da verificare", badge "Sfruttata attivamente" e "Da verificare", nota che spiega il backport e l'esclusione; email con la stessa nota.
+- Nessun effetto sul rischio: il punteggio e la Panoramica non cambiano (le CVE da verificare restano a peso 0 e nel conteggio separato).
+
+**Alternative scartate**:
+- Riusare `NEW_FINDING`: titolo e preferenze lo presenterebbero come un nuovo problema accertato.
+- Includere le CVE dei gruppi "solo prodotto": senza versione l'abbinamento è troppo debole per un avviso prioritario.
+- Usare il valore `kev` salvato nel problema: resterebbe vecchio fino all'analisi successiva della CVE.
+
+**Conseguenze**:
+- Con le preferenze predefinite l'avviso arriva anche per email (soglia `MEDIUM`); l'utente può disattivarlo per tipo.
+- L'app Flutter mostra il tipo nuovo con il titolo generico "Avviso" finché non viene aggiornata.
+- Nessuna nuova dipendenza.

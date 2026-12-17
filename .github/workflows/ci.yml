@@ -98,5 +98,9 @@ jobs:
           docker build -f infrastructure/nginx/Dockerfile -t shsc/nginx:ci .
           docker run --rm --add-host backend:127.0.0.1 -e SHSC_TLS_SELF_SIGNED=true shsc/nginx:ci \
             sh -c '/docker-entrypoint.d/10-tls-certificate.sh && nginx -t'
+      - name: Local CA and certificate renewal tests (ADR-088)
+        run: |
+          docker run --rm --entrypoint sh -v "$PWD/infrastructure/nginx/tests:/tests:ro" shsc/nginx:ci \
+            /tests/tls-test.sh
       - name: Secret scanning (gitleaks)
         run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 detect --source /repo --no-banner --redact

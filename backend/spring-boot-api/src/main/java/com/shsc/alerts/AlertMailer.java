@@ -51,6 +51,7 @@ public class AlertMailer {
                     : msg("alert.title.NEW_DEVICE", lang, p.path("devices").path(0).path("name").asString());
             case SCAN_FAILED -> msg("alert.title.SCAN_FAILED", lang, p.path("reason").asString());
             case AGENT_OFFLINE -> msg("alert.title.AGENT_OFFLINE", lang, p.path("agentName").asString());
+            case KEV_TO_VERIFY -> msg("alert.title.KEV_TO_VERIFY", lang, findingTitle(locale, p));
         };
     }
 
@@ -64,7 +65,10 @@ public class AlertMailer {
             detail.append(msg("alert.detail.device", lang, p.path("deviceName").asString(),
                     p.path("deviceIp").asString())).append('\n');
         }
-        if ("NEW_FINDING".equals(job.type())) {
+        if ("KEV_TO_VERIFY".equals(job.type())) {
+            detail.append(msg("alert.detail.kevToVerify", lang)).append('\n'); // ADR-091: not confirmed
+        }
+        if ("NEW_FINDING".equals(job.type()) || "KEV_TO_VERIFY".equals(job.type())) {
             String key = recommendationKey(p);
             if (texts.has(locale, key)) {
                 detail.append(msg("alert.detail.recommendation", lang, texts.text(locale, key, params(p))))

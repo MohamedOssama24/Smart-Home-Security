@@ -79,8 +79,8 @@ func TestCollectReadsAndClassifiesTheInventory(t *testing.T) {
 	if plug.Name != "[MOCK] Presa smart" || !slices.Equal(plug.MACs, []string{"aa:bb:cc:00:00:61"}) || plug.Entities != 5 {
 		t.Fatalf("plug %+v", plug)
 	}
-	if requests.Load() != 2 {
-		t.Fatalf("%d requests, want 2 (config + template)", requests.Load())
+	if requests.Load() != 3 {
+		t.Fatalf("%d requests, want 3 (config + template + services, all read-only)", requests.Load())
 	}
 }
 

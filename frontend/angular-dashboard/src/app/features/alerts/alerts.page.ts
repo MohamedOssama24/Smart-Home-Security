@@ -14,12 +14,14 @@ const TARGET: Record<Alert['type'], string | null> = {
   NEW_DEVICE: 'devices',
   SCAN_FAILED: 'scans',
   AGENT_OFFLINE: null,
+  KEV_TO_VERIFY: 'vulnerabilities',
 };
 
 /**
  * Alerts of the user (Milestone 13): new HIGH/CRITICAL findings, resolved findings, score
- * drops, new devices, failed scans, agents offline. The same event repeated while the alert is
- * unresolved shows as one alert with its occurrences (deduplication).
+ * drops, new devices, failed scans, agents offline, and (ADR-091) service CVEs to verify that
+ * are actively exploited (KEV), always shown as "to verify". The same event repeated while the
+ * alert is unresolved shows as one alert with its occurrences (deduplication).
  */
 @Component({
   selector: 'app-alerts-page',
@@ -72,9 +74,19 @@ const TARGET: Record<Alert['type'], string | null> = {
                     @case ('AGENT_OFFLINE') {
                       {{ 'alerts.text.AGENT_OFFLINE' | transloco: { name: a.payload['agentName'] } }}
                     }
+                    @case ('KEV_TO_VERIFY') {
+                      {{ 'alerts.text.KEV_TO_VERIFY' | transloco: { title: (a.payload['titleKey'] | transloco: a.payload['params']) } }}
+                    }
                   }
                 </strong>
+                @if (a.type === 'KEV_TO_VERIFY') {
+                  <span class="badge err" data-testid="alert-kev">{{ 'findings.kev' | transloco }}</span>
+                  <span class="badge warn" data-testid="alert-to-verify">{{ 'findings.verification.TO_VERIFY' | transloco }}</span>
+                }
               </div>
+              @if (a.type === 'KEV_TO_VERIFY') {
+                <p class="small" data-testid="alert-kev-note">{{ 'alerts.text.KEV_TO_VERIFY_NOTE' | transloco }}</p>
+              }
               <div class="small muted">
                 {{ a.homeName }}
                 @if (a.payload['deviceName']) { · {{ a.payload['deviceName'] }} ({{ a.payload['deviceIp'] }}) }

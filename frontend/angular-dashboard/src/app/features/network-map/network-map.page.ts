@@ -9,7 +9,9 @@ import { DeviceImagesApi, revokeAll } from '../../core/devices/device-images.api
 import { HomesApi, Network } from '../../core/homes/homes.api';
 import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
 import { RiskApi, RiskSnapshot } from '../../core/risk/risk.api';
-import { MapGroup, MapNode, layoutNetworkMap } from './network-layout';
+import {
+  MapGroup, MapNode, OTHER_NETWORKS, defaultNetwork, devicesOfNetwork, latestScanId, layoutNetworkMap,
+} from './network-layout';
 
 /**
  * Network map of a home (Milestone 12): for each authorized network the router at the center
@@ -50,9 +52,24 @@ import { MapGroup, MapNode, layoutNetworkMap } from './network-layout';
         <div class="alert error" role="alert">{{ p.messageKey | transloco }}</div>
       }
       @if (loaded()) {
+        @if (mapNetworks().length > 1 || (mapNetworks().length > 0 && hasOther())) {
+          <label class="small">{{ 'networkMap.network' | transloco }}
+            <select data-testid="network-select" (change)="choose($any($event.target).value)">
+              @for (n of mapNetworks(); track n.id) {
+                <option [value]="n.id" [selected]="n.id === selectedNetwork()">{{ n.name }} ({{ n.cidr }})</option>
+              }
+              @if (hasOther()) {
+                <option value="other" [selected]="selectedNetwork() === 'other'">{{ 'networkMap.otherNetworks' | transloco }}</option>
+              }
+            </select>
+          </label>
+        }
         @if (groups().length === 0) {
           <p class="muted" data-testid="no-devices">{{ 'networkMap.noDevices' | transloco }}</p>
         } @else {
+          @if (notSeenCount() > 0) {
+            <p class="muted small" data-testid="not-seen-note">{{ 'networkMap.notSeenInLastScan' | transloco: { count: notSeenCount() } }}</p>
+          }
           <div class="legend" data-testid="legend">
             @if (riskSnapshot(); as s) {
               <span><span class="badge ok">●</span> {{ 'networkMap.legend.none' | transloco }}</span>
@@ -186,8 +203,23 @@ export class NetworkMapPage implements OnInit, OnDestroy {
   /** Image shown for each device (object URL); devices without one keep the category icon. */
   readonly images = signal<Map<string, string>>(new Map());
 
+  /** Networks the user can select: the authorized networks of the home. */
+  readonly mapNetworks = computed(() => this.networks().filter((n) => n.authorized));
+  readonly hasOther = computed(() =>
+    devicesOfNetwork(this.devices(), this.mapNetworks(), OTHER_NETWORKS).length > 0);
+  private readonly chosen = signal<string | null>(null);
+  /** One network at a time, first the one of the last scan; its devices of every scan stay on the map. */
+  readonly selectedNetwork = computed(() => this.chosen() ?? defaultNetwork(this.devices(), this.mapNetworks()));
+  readonly shownDevices = computed(() =>
+    devicesOfNetwork(this.devices(), this.mapNetworks(), this.selectedNetwork()));
+  /** Devices of the shown network that the last scan of that network did not see. */
+  readonly notSeenCount = computed(() => {
+    const scan = latestScanId(this.shownDevices());
+    return this.shownDevices().filter((d) => d.lastScanId !== scan).length;
+  });
+
   readonly groups = computed(() =>
-    layoutNetworkMap(this.devices(), this.networks(), this.riskSnapshot()?.breakdown.devices ?? (this.riskSnapshot() ? [] : null)),
+    layoutNetworkMap(this.shownDevices(), this.mapNetworks().filter((n) => n.id === this.selectedNetwork()), this.riskSnapshot()?.breakdown.devices ?? (this.riskSnapshot() ? [] : null)),
   );
 
   readonly allNodes = computed(() =>
@@ -195,6 +227,11 @@ export class NetworkMapPage implements OnInit, OnDestroy {
       [...(g.gateway ? [g.gateway] : []), ...g.nodes].map((node) => ({ node, network: g.network?.cidr ?? '—' })),
     ),
   );
+
+  choose(network: string): void {
+    this.chosen.set(network);
+    this.selected.set(null);
+  }
 
   async ngOnInit(): Promise<void> {
     try {

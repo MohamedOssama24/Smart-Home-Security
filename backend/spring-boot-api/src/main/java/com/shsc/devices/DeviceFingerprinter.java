@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import com.shsc.devices.DeviceRepository.Detected;
 import com.shsc.devices.DeviceRepository.Device;
 import com.shsc.devices.DeviceRepository.Identification;
+import com.shsc.control.DeviceLinkService;
 import com.shsc.devices.fingerprint.ClassificationRules;
 import com.shsc.devices.fingerprint.ClassificationRules.Classification;
 import com.shsc.devices.fingerprint.ClassificationRules.RuleMatch;
@@ -68,10 +69,12 @@ public class DeviceFingerprinter {
     private final HomeAssistantRepository homeAssistant;
     private final DeviceImageRepository images;
     private final PeopleResolver people;
+    private final DeviceLinkService links;
 
     public DeviceFingerprinter(ScanRepository scans, PortRepository ports, DeviceRepository devices,
             OuiRepository oui, ClassificationRules rules, JsonMapper json, HomeAssistantRepository homeAssistant,
-            DeviceImageRepository images, PeopleResolver people) {
+            DeviceImageRepository images, PeopleResolver people, DeviceLinkService links) {
+        this.links = links;
         this.people = people;
         this.images = images;
         this.scans = scans;
@@ -101,6 +104,7 @@ public class DeviceFingerprinter {
         }
         refreshOutdated(scan, now);
         people.resolve(scan.homeId(), scan.id(), gateway, now); // M24: people named by the devices or seen logging on
+        links.reconcile(scan, now); // ADR-086: links to Home Assistant kept across scans
         return count;
     }
 

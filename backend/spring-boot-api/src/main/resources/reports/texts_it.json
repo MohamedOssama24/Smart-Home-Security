@@ -80,6 +80,16 @@
         "title": "Vulnerabilità note per {{product}} (versione non determinata)",
         "description": "Per questo prodotto esistono {{cves}} vulnerabilità note, ma la versione non è nota: non è possibile sapere se il dispositivo è interessato.",
         "recommendation": "Verifica la versione installata nelle impostazioni del dispositivo e aggiornala se necessario."
+      },
+      "cve-device-firmware": {
+        "title": "{{cve}} nel firmware di {{product}} {{version}}",
+        "description": "Il modello e la versione del firmware del dispositivo rientrano in una vulnerabilità nota.",
+        "recommendation": "Aggiorna il firmware del dispositivo all'ultima versione del produttore; se non esistono aggiornamenti, isola il dispositivo su una rete separata."
+      },
+      "cve-device-product-only": {
+        "title": "Vulnerabilità note per {{product}} (firmware non verificato)",
+        "description": "Per questo modello esistono {{cves}} vulnerabilità note, ma non è possibile sapere se riguardano il dispositivo: modello o versione del firmware non sono verificati.",
+        "recommendation": "Controlla la versione del firmware nelle impostazioni del dispositivo, confermala nella sua scheda e aggiornala se necessario."
       }
     },
     "severity": {
@@ -99,7 +109,7 @@
     "type": {
       "CONFIRMED_VULNERABILITY": {
         "label": "Vulnerabilità confermata",
-        "explanation": "La versione è stata letta direttamente dal protocollo e corrisponde esattamente a una vulnerabilità nota."
+        "explanation": "Prodotto e versione sono verificati (letti dal protocollo o dal firmware confermato del dispositivo) e rientrano in una vulnerabilità nota."
       },
       "POTENTIAL_RISK": {
         "label": "Rischio potenziale",
@@ -112,6 +122,122 @@
       "UNVERIFIED_INFORMATION": {
         "label": "Informazione da verificare",
         "explanation": "Un'informazione utile da controllare, non necessariamente un problema."
+      },
+      "VULNERABILITY_TO_VERIFY": {
+        "label": "Vulnerabilità da verificare",
+        "explanation": "Una vulnerabilità nota potrebbe riguardare il dispositivo, ma prodotto o versione non sono verificati. È mostrata a parte e non abbassa il punteggio finché non viene confermata."
+      }
+    },
+    "verification": {
+      "CONFIRMED": "Confermata",
+      "TO_VERIFY": "Da verificare",
+      "toVerifyTitle": "Vulnerabilità da verificare",
+      "toVerifyNote": "Possibili vulnerabilità non confermate: prodotto o versione non sono verificati. Non abbassano il punteggio. Per confermarle o escluderle verifica modello e firmware nella scheda del dispositivo.",
+      "confirmedTitle": "Vulnerabilità confermate",
+      "reason": {
+        "CPE_CONFLICT": "Le fonti indicano modelli diversi per questo dispositivo.",
+        "CPE_PROBABLE": "Il modello (CPE) è probabile ma non verificato: confermalo nella scheda del dispositivo.",
+        "CPE_ALIAS": "Il modello indicato corrisponde a un nome alternativo: conferma il CPE esatto del produttore.",
+        "FIRMWARE_UNKNOWN": "La versione del firmware non è nota.",
+        "FIRMWARE_CONFLICT": "Le fonti indicano versioni del firmware diverse.",
+        "FIRMWARE_PROBABLE": "La versione del firmware è probabile ma non verificata: confermala nella scheda del dispositivo.",
+        "VERSION_UNPARSABLE": "La versione del firmware non è nel formato usato dal database delle vulnerabilità.",
+        "SERVICE_UNCONFIRMED": "Il servizio non è stato identificato con certezza.",
+        "VERSION_NOT_RELIABLE": "La versione è dichiarata da un'intestazione facilmente modificabile o generica.",
+        "VERSION_INCOMPLETE": "Il banner del servizio riporta una versione incompleta o non numerica: non è confrontabile.",
+        "SERVICE_DISTRO_BUILD": "Il banner indica una versione di distribuzione o del produttore (es. Ubuntu, Debian): le correzioni possono essere già applicate senza cambiare il numero di versione. Verifica gli aggiornamenti del sistema.",
+        "SERVICE_BANNER_ONLY": "La versione è letta solo dal banner del servizio: non è possibile sapere se le correzioni di sicurezza sono già state applicate. Verifica gli aggiornamenti del dispositivo.",
+        "PRODUCT_ONLY": "Si conosce il prodotto ma non la versione.",
+        "PLATFORM_UNKNOWN": "La vulnerabilità riguarda solo alcuni modelli o sistemi: non è stato possibile verificare quello del dispositivo.",
+        "DISPUTED": "Il produttore contesta questa vulnerabilità."
+      }
+    },
+    "priority": {
+      "label": "Priorità",
+      "P1": "Urgente",
+      "P2": "Alta",
+      "P3": "Media",
+      "P4": "Bassa",
+      "indicative": "indicativa",
+      "score": "Priorità {{level}} ({{score}}/100)",
+      "explanation": "Calcolata da gravità (CVSS), sfruttamento attivo (KEV) e probabilità di sfruttamento (EPSS). Serve a decidere da cosa iniziare: non cambia il punteggio di sicurezza.",
+      "cvssMissing": "CVSS non disponibile: usato un valore medio.",
+      "epssMissing": "EPSS non disponibile."
+    },
+    "remediation": {
+      "title": "Come rimediare",
+      "UPDATE_FIRMWARE": "Aggiorna il firmware o il software alla versione {{fixedVersion}} o successiva.",
+      "UPDATE_FIRMWARE_AFTER": "Aggiorna il firmware o il software a una versione successiva alla {{fixedVersion}}.",
+      "DISABLE_SERVICE": "Non è nota una versione corretta: se non usi il servizio sulla porta {{port}}, disattivalo; altrimenti limita chi può raggiungerlo e controlla gli aggiornamenti del produttore.",
+      "ISOLATE_DEVICE": "La vulnerabilità è sfruttata attivamente e non è nota una correzione: isola il dispositivo su una rete separata (ospiti o IoT) e valuta la sostituzione se il produttore non rilascia aggiornamenti.",
+      "CHECK_VENDOR": "Controlla sul sito del produttore se esiste un aggiornamento per questo modello e installalo.",
+      "vendorLink": "Pagina di supporto di {{vendor}}",
+      "noVendorLink": "Il produttore non è nel nostro elenco: cerca gli aggiornamenti sul suo sito ufficiale."
+    },
+    "cwe": {
+      "title": "Tipo di debolezza",
+      "other": "Debolezza di sicurezza non classificata in modo specifico: leggi la descrizione della vulnerabilità.",
+      "CWE-20": "Il dispositivo non controlla bene i dati che riceve: dati costruiti ad arte possono causare comportamenti imprevisti.",
+      "CWE-22": "Un attaccante può leggere o scrivere file fuori dalle cartelle previste (path traversal).",
+      "CWE-77": "Un attaccante può far eseguire comandi al dispositivo inserendoli nei dati inviati (command injection).",
+      "CWE-78": "Un attaccante può far eseguire comandi del sistema operativo al dispositivo (OS command injection).",
+      "CWE-79": "Una pagina web del dispositivo può eseguire codice malevolo nel browser di chi la apre (cross-site scripting).",
+      "CWE-89": "Un attaccante può leggere o modificare il database del dispositivo (SQL injection).",
+      "CWE-94": "Un attaccante può far eseguire codice arbitrario al dispositivo (code injection).",
+      "CWE-119": "Un errore nella gestione della memoria può bloccare il dispositivo o permettere di eseguire codice.",
+      "CWE-120": "Un dato troppo lungo può sovrascrivere la memoria (buffer overflow): blocco del dispositivo o esecuzione di codice.",
+      "CWE-121": "Un dato troppo lungo può sovrascrivere la memoria (stack overflow): blocco del dispositivo o esecuzione di codice.",
+      "CWE-125": "Il dispositivo può leggere memoria fuori dai limiti: blocchi o fuga di informazioni.",
+      "CWE-190": "Un calcolo numerico può andare fuori scala e causare errori di memoria.",
+      "CWE-200": "Il dispositivo può rivelare informazioni riservate a chi non dovrebbe vederle.",
+      "CWE-269": "Un utente può ottenere privilegi più alti di quelli previsti.",
+      "CWE-284": "Il controllo degli accessi è insufficiente: funzioni o dati protetti sono raggiungibili.",
+      "CWE-287": "L'autenticazione può essere aggirata: si accede senza credenziali valide.",
+      "CWE-295": "I certificati non sono verificati correttamente: le comunicazioni possono essere intercettate.",
+      "CWE-306": "Una funzione importante non richiede alcuna autenticazione.",
+      "CWE-311": "Dati sensibili non sono cifrati.",
+      "CWE-319": "Dati sensibili viaggiano in chiaro sulla rete.",
+      "CWE-327": "È usato un algoritmo crittografico debole o superato.",
+      "CWE-352": "Un sito esterno può far eseguire azioni al dispositivo all'insaputa dell'utente collegato (CSRF).",
+      "CWE-400": "Il dispositivo può essere sovraccaricato fino a smettere di funzionare.",
+      "CWE-416": "Un errore di memoria (use after free) può bloccare il dispositivo o permettere di eseguire codice.",
+      "CWE-434": "È possibile caricare file pericolosi sul dispositivo.",
+      "CWE-476": "Un errore (puntatore nullo) può bloccare il dispositivo.",
+      "CWE-502": "Dati costruiti ad arte possono far eseguire codice durante la loro lettura (deserializzazione).",
+      "CWE-601": "Un link può reindirizzare verso siti malevoli (open redirect).",
+      "CWE-611": "Documenti XML costruiti ad arte possono leggere file o contattare altri sistemi (XXE).",
+      "CWE-787": "Il dispositivo può scrivere memoria fuori dai limiti: blocco o esecuzione di codice.",
+      "CWE-798": "Il dispositivo contiene credenziali fisse nel firmware che non si possono cambiare.",
+      "CWE-862": "Manca un controllo dei permessi: un utente può fare azioni non consentite.",
+      "CWE-918": "Il dispositivo può essere usato per contattare altri sistemi della rete (SSRF)."
+    },
+    "exclusion": {
+      "title": "Esclusioni",
+      "action": "Escludi questa CVE",
+      "reinstate": "Riattiva",
+      "reason": "Motivo",
+      "note": "Nota (obbligatoria)",
+      "noteHelp": "Spiega perché: viene registrata con il tuo nome e la data.",
+      "reinstateNote": "Perché la riattivi? (obbligatoria)",
+      "save": "Escludi",
+      "confirmReinstate": "Riattiva la CVE",
+      "excludedTitle": "CVE escluse",
+      "excludedNote": "Escluse per un singolo dispositivo: non contano nel punteggio. Se la versione del firmware o del servizio cambia, l'esclusione si annulla da sola.",
+      "excludedBadge": "Esclusa",
+      "excludedOn": "Esclusa il {{date}}",
+      "history": "Storico",
+      "historyEmpty": "Nessuna esclusione registrata.",
+      "active": "Attiva",
+      "revokedUser": "Riattivata dall'utente",
+      "revokedVersion": "Annullata: versione cambiata da {{old}} a {{new}}",
+      "findingExcluded": "Lo stato di questo problema dipende dall'esclusione della sua CVE: riattiva la CVE per cambiarlo.",
+      "none": "Nessuna CVE esclusa.",
+      "reasons": {
+        "FALSE_POSITIVE": "Falso positivo",
+        "VENDOR_PATCHED": "Corretta dal produttore (backport)",
+        "NOT_APPLICABLE": "Non applicabile alla configurazione",
+        "MITIGATED": "Mitigata in altro modo",
+        "ACCEPTED_RISK": "Rischio accettato"
       }
     }
   },

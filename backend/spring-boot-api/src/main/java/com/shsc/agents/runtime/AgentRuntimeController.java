@@ -49,7 +49,9 @@ public class AgentRuntimeController {
             @NotNull @Pattern(regexp = "raw|unprivileged|os_api|unavailable") String icmp,
             @NotNull @Size(max = 10) List<@NotNull @Pattern(regexp = "[A-Z_]{1,40}") String> warnings,
             // router integrations configured on the agent (names only; null for agents before M7)
-            @Size(max = 2) List<@NotNull @Pattern(regexp = "TR064|SNMP") String> routerIntegrations) {
+            @Size(max = 2) List<@NotNull @Pattern(regexp = "TR064|SNMP") String> routerIntegrations,
+            // device interactions enabled by the owner on the agent (M25, ADR-084; null before M25)
+            @Size(max = 4) List<@NotNull @Pattern(regexp = "HA_NOTIFY") String> deviceControl) {
     }
 
     public record HeartbeatRequest(

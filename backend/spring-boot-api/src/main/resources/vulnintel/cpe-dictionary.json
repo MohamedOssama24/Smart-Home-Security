@@ -1,5 +1,5 @@
 {
-  "version": "2026.11-1",
+  "version": "2026.11-2",
   "description": "Curated map from the product a service declares (docs/18 §5) to its NVD CPE vendor:product (docs/19 §3). Patterns are case-insensitive and must match the whole product name: no fuzzy matching. versionConfidence is how far the version of that source can be trusted: HIGH (protocol banner) allows a CONFIRMED_VULNERABILITY, MEDIUM (HTTP/RTSP Server header, easy to change or generic) at most a POTENTIAL_RISK. A product never matches on the vendor alone.",
   "entries": [
     { "id": "openssh", "services": ["ssh"], "product": "openssh", "cpes": ["openbsd:openssh"], "versionConfidence": "HIGH" },
@@ -13,5 +13,13 @@
     { "id": "mini-httpd", "services": ["http", "https"], "product": "mini_httpd", "cpes": ["acme:mini_httpd"], "versionConfidence": "MEDIUM" },
     { "id": "thttpd", "services": ["http", "https"], "product": "thttpd", "cpes": ["acme:thttpd"], "versionConfidence": "MEDIUM" },
     { "id": "jetty", "services": ["http", "https"], "product": "jetty", "cpes": ["eclipse:jetty"], "versionConfidence": "MEDIUM" }
+  ],
+  "devicesDescription": "M21 (docs/32-CVE.md section 3): devices by their NVD hardware CPE. The device CPE (M20 field CPE) must be the hardware or one of its aliases as a whole vendor:product: never a match on the vendor alone. Only the hardware CPE itself allows a CONFIRMED vulnerability, and only when the user confirmed it (VERIFIED); an alias (e.g. the CPE derived from the declared maker and model) gives at most a CVE to verify. firmware: the NVD CPE of its firmware. versionPattern is optional and must be added only after checking how the NVD writes the versions of that vendor: without it a firmware string that is not a plain version (e.g. with a build number) cannot be confirmed. Entries must be re-checked on the NVD CPE dictionary before each release.",
+  "devices": [
+    { "id": "tp-link-archer-ax21", "hardware": "tp-link:archer_ax21", "aliases": ["tplink:archer_ax21"], "firmware": ["tp-link:archer_ax21_firmware"] },
+    { "id": "tp-link-archer-c7", "hardware": "tp-link:archer_c7", "aliases": ["tplink:archer_c7"], "firmware": ["tp-link:archer_c7_firmware"] },
+    { "id": "netgear-r7000", "hardware": "netgear:r7000", "aliases": [], "firmware": ["netgear:r7000_firmware"] },
+    { "id": "dlink-dir-859", "hardware": "dlink:dir-859", "aliases": ["d-link:dir-859"], "firmware": ["dlink:dir-859_firmware"] },
+    { "id": "asus-rt-ax88u", "hardware": "asus:rt-ax88u", "aliases": ["asustek_computer:rt-ax88u"], "firmware": ["asus:rt-ax88u_firmware"] }
   ]
 }

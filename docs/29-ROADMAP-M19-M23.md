@@ -1,6 +1,8 @@
-# 29 — Roadmap M19–M24: inventario, identificazione, sicurezza, monitoraggio, immagini, persone
+# 29 — Roadmap M19–M25: inventario, identificazione, sicurezza, monitoraggio, immagini, persone, interazione
 
-Roadmap approvata il 19/11/2026. Nessuna milestone avviata: M19 parte solo su autorizzazione esplicita.
+Roadmap approvata il 19/11/2026; M24 e M25 aggiunte in seguito. Il nome del file resta `29-ROADMAP-M19-M23.md` per non rompere i link.
+
+**Stato al 23/11/2026**: M19, M20, M23 (in parte), M24 e M25 (parte 1) implementate, in attesa di approvazione; M21 e M22 pianificate. Stato aggiornato in [PROJECT_STATUS.md](../PROJECT_STATUS.md).
 
 **Ordine**: M19 → M20 → M21 → M22. M23 dipende solo da M20 e può procedere in parallelo a M21–M22.
 
@@ -76,6 +78,52 @@ Roadmap approvata il 19/11/2026. Nessuna milestone avviata: M19 parte solo su au
 - **Riuso**: conferme e storico di M20, integrazione Home Assistant, RLS per abitazione, audit.
 - **Rischi tecnici**: dati personali (GDPR); MAC casuali che spezzano l'associazione (si appoggia all'inventario M19); dispositivi condivisi da più persone.
 - **Criteri di completamento**: assegnazione e rimozione manuale con audit e isolamento RLS provati da test; un suggerimento MOCK da Home Assistant o dal router compare come "Probabile" e diventa definitivo solo dopo conferma; nessun dato di presenza salvato; la cancellazione di una persona rimuove le associazioni; web e app mostrano la persona assegnata.
+
+## M25 — Device Interaction & Control
+
+> Aggiunta il 20/11/2026 su richiesta dell'utente. Le milestone precedenti non cambiano. Dettagli in [31-DEVICE-CONTROL.md](31-DEVICE-CONTROL.md), decisioni in ADR-084.
+
+- **Obiettivo**: per ogni dispositivo compatibile, SHSC legge informazioni, monitora, mostra messaggi sul dispositivo e impartisce comandi, dichiarando solo le capacità supportate davvero.
+- **Priorità**: media. **Dipendenze**:
+  - M15 (Home Assistant sull'agent) e M20 (scheda dispositivo, protocolli rilevati);
+  - M22 per il monitoraggio continuo;
+  - job firmati dell'agent (M6).
+- **Adapter**: tutti eseguiti dall'agent nella LAN; il backend non contatta mai i dispositivi.
+
+  | Adapter | Lettura | Messaggi | Comandi |
+  |---|---|---|---|
+  | Home Assistant (REST) | registro dispositivi | servizi `notify.*` | servizi dei domini comandabili |
+  | UPnP/SOAP | descrizione del dispositivo | — | azioni SOAP con conferma (parte 3) |
+  | SNMP | `sysDescr`, interfacce (community dell'utente) | — | nessun SET |
+  | API HTTP/REST dei produttori | adapter per modello, solo con API documentata e credenziali dell'utente | dove l'API lo prevede | dove l'API lo prevede |
+
+- **Parti**:
+  1. Capacità (lettura, comandi, messaggi) con evidenza, invio di messaggi a un dispositivo e a tutti i compatibili, storico (implementata, vedi docs/31).
+  2. Esecuzione dei comandi tramite Home Assistant, con conferma per comando e lista chiusa di servizi.
+  3. Adapter diretti (UPnP/SOAP, API dei produttori come Kodi JSON-RPC o LG webOS con abbinamento sul TV), ciascuno con un ADR.
+  4. Monitoraggio dello stato letto, appoggiato alla M22.
+- **Sicurezza**:
+  - sola lettura predefinita: l'invio è abilitato dal proprietario sul PC dell'agent;
+  - permesso `device:message`, conferma esplicita per ogni invio, anteprima con token per l'invio a tutti;
+  - job firmati Ed25519, validi 10 minuti, solo verso Home Assistant e dispositivi nelle reti autorizzate;
+  - credenziali solo sull'agent (DPAPI);
+  - audit di invio e consegna senza il testo;
+  - limite di 60 messaggi all'ora per casa;
+  - nessun comando generico o arbitrario.
+- **Separazione**: i messaggi al dispositivo (`device_messages`) sono distinti dalle notifiche al proprietario (avvisi, e-mail, push di M13/M22), per tabella, permesso, API e interfaccia.
+- **Rischi tecnici**:
+  - collegamento dispositivo ↔ Home Assistant per nome (telefoni senza MAC): mostrato come "da verificare";
+  - "consegnato" significa accettato dal canale, non letto dall'utente;
+  - le notifiche dell'app Companion passano dal servizio push di Home Assistant.
+- **Criteri di completamento**:
+  - ogni dispositivo mostra le tre capacità con stato, canale ed evidenza;
+  - un dispositivo senza canale mostra il motivo e le alternative;
+  - senza abilitazione sull'agent l'invio è rifiutato;
+  - invio senza conferma rifiutato;
+  - l'anteprima cambiata invalida l'invio a tutti;
+  - l'agent rifiuta job non firmati, scaduti, per altri agent o con reti non private;
+  - test MOCK di backend, agent e dashboard verdi;
+  - prova reale con un Home Assistant in una rete autorizzata.
 
 ## Rischi trasversali
 

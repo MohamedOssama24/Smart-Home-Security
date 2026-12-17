@@ -654,6 +654,7 @@
     "noScore": "Nessun punteggio: esegui una scansione Rapida o Standard.",
     "notComputed": "L'ultima scansione (Solo rilevamento) non ha aggiornato il punteggio.",
     "noFindings": "Nessun problema aperto",
+    "toVerify": "{{count}} CVE da verificare (non contate)",
     "devices": "{{count}} dispositivi",
     "lastScan": "Ultima scansione",
     "neverScanned": "Mai scansionata",
@@ -661,7 +662,8 @@
   },
   "vulnerabilities": {
     "title": "Vulnerabilità note (CVE)",
-    "description": "Le CVE associate ai dispositivi dell'abitazione dall'analisi di sicurezza, prima quelle sfruttate attivamente (KEV), poi per punteggio CVSS.",
+    "description": "Le CVE associate ai dispositivi dell'abitazione dall'analisi di sicurezza: prima le confermate, ordinate per priorità (CVSS, KEV, EPSS), poi quelle da verificare e quelle escluse.",
+    "source": "Origine",
     "none": "Nessuna vulnerabilità nota associata ai dispositivi.",
     "kevOnly": "Solo sfruttate attivamente (KEV)",
     "count": "{{shown}} di {{total}}",
@@ -672,7 +674,7 @@
   },
   "networkMap": {
     "title": "Mappa di rete",
-    "description": "I dispositivi di ogni rete autorizzata intorno al router, colorati in base ai punti che tolgono all'ultimo punteggio. Seleziona un dispositivo per i dettagli.",
+    "description": "I dispositivi di una rete autorizzata alla volta (all'inizio quella dell'ultima scansione) intorno al router, colorati in base ai punti che tolgono all'ultimo punteggio. Seleziona un dispositivo per i dettagli.",
     "noDevices": "Nessun dispositivo: esegui una scansione.",
     "noRisk": "Nessun punteggio calcolato: i colori del rischio non sono disponibili.",
     "legend": {
@@ -692,7 +694,9 @@
     "tableTitle": "Elenco dei dispositivi",
     "device": "Dispositivo",
     "network": "Rete",
-    "logicalNote": "Mappa logica: i collegamenti indicano la rete a cui appartiene il dispositivo, non il cablaggio o il Wi-Fi reale, che dalla rete locale non si possono osservare."
+    "logicalNote": "Mappa logica: i collegamenti indicano la rete a cui appartiene il dispositivo, non il cablaggio o il Wi-Fi reale, che dalla rete locale non si possono osservare.",
+    "otherNetworks": "Fuori dalle reti autorizzate",
+    "notSeenInLastScan": "{{count}} dispositivi di questa rete non sono stati visti nell'ultima scansione che l'ha coperta: restano sulla mappa con i dati dell'ultima volta."
   },
   "alerts": {
     "title": "Avvisi",
@@ -722,7 +726,8 @@
       "SCORE_DROPPED": "Calo del punteggio di sicurezza",
       "NEW_DEVICE": "Nuovo dispositivo in rete",
       "SCAN_FAILED": "Scansione non riuscita",
-      "AGENT_OFFLINE": "Agent non raggiungibile"
+      "AGENT_OFFLINE": "Agent non raggiungibile",
+      "KEV_TO_VERIFY": "Vulnerabilità sfruttata attivamente, da verificare (servizi)"
     },
     "text": {
       "NEW_FINDING": "Nuovo problema: {{title}}",
@@ -731,7 +736,9 @@
       "NEW_DEVICE": "Nuovo dispositivo in rete: {{name}}",
       "NEW_DEVICES": "{{count}} nuovi dispositivi in rete",
       "SCAN_FAILED": "Scansione non riuscita ({{reason}})",
-      "AGENT_OFFLINE": "Agent \"{{name}}\" non raggiungibile da più di 15 minuti"
+      "AGENT_OFFLINE": "Agent \"{{name}}\" non raggiungibile da più di 15 minuti",
+      "KEV_TO_VERIFY": "Vulnerabilità sfruttata attivamente, da verificare: {{title}}",
+      "KEV_TO_VERIFY_NOTE": "Non confermata: la versione è letta dal banner del servizio e potrebbe essere già corretta dalla distribuzione o dal produttore. Verifica e, se è corretta, escludi la CVE."
     },
     "preferences": {
       "title": "Preferenze di notifica",
@@ -936,7 +943,7 @@
     "whatToDo": "Cosa fare",
     "evidence": "Evidenze",
     "cves": "Vulnerabilità note (CVE)",
-    "cveNote": "Associate al prodotto e alla versione dichiarati dal servizio, non verificati. Descrizioni in inglese dalla NVD.",
+    "cveNote": "Associate al prodotto e alla versione dichiarati dal servizio o al modello e al firmware del dispositivo. Descrizioni in inglese dalla NVD.",
     "moreCves": "Altre {{count}} CVE non mostrate.",
     "kev": "Sfruttata attivamente",
     "epss": "Probabilità di sfruttamento (EPSS): {{value}}",
@@ -968,7 +975,7 @@
     "type": {
       "CONFIRMED_VULNERABILITY": {
         "label": "Vulnerabilità confermata",
-        "explanation": "La versione è stata letta direttamente dal protocollo e corrisponde esattamente a una vulnerabilità nota."
+        "explanation": "Prodotto e versione sono verificati (letti dal protocollo o dal firmware confermato del dispositivo) e rientrano in una vulnerabilità nota."
       },
       "POTENTIAL_RISK": {
         "label": "Rischio potenziale",
@@ -981,12 +988,132 @@
       "UNVERIFIED_INFORMATION": {
         "label": "Informazione da verificare",
         "explanation": "Un'informazione utile da controllare, non necessariamente un problema."
+      },
+      "VULNERABILITY_TO_VERIFY": {
+        "label": "Vulnerabilità da verificare",
+        "explanation": "Una vulnerabilità nota potrebbe riguardare il dispositivo, ma prodotto o versione non sono verificati. È mostrata a parte e non abbassa il punteggio finché non viene confermata."
       }
     },
     "match": {
       "EXACT_VERSION": "versione esatta",
       "VERSION_RANGE": "intervallo di versioni",
       "PRODUCT_ONLY": "solo prodotto (versione sconosciuta)"
+    },
+    "source": {
+      "SERVICE": "Servizio di rete (versione dichiarata dal protocollo)",
+      "DEVICE": "Firmware e modello del dispositivo"
+    },
+    "verification": {
+      "CONFIRMED": "Confermata",
+      "TO_VERIFY": "Da verificare",
+      "toVerifyTitle": "Vulnerabilità da verificare",
+      "toVerifyNote": "Possibili vulnerabilità non confermate: prodotto o versione non sono verificati. Non abbassano il punteggio. Per confermarle o escluderle verifica modello e firmware nella scheda del dispositivo.",
+      "confirmedTitle": "Vulnerabilità confermate",
+      "reason": {
+        "CPE_CONFLICT": "Le fonti indicano modelli diversi per questo dispositivo.",
+        "CPE_PROBABLE": "Il modello (CPE) è probabile ma non verificato: confermalo nella scheda del dispositivo.",
+        "CPE_ALIAS": "Il modello indicato corrisponde a un nome alternativo: conferma il CPE esatto del produttore.",
+        "FIRMWARE_UNKNOWN": "La versione del firmware non è nota.",
+        "FIRMWARE_CONFLICT": "Le fonti indicano versioni del firmware diverse.",
+        "FIRMWARE_PROBABLE": "La versione del firmware è probabile ma non verificata: confermala nella scheda del dispositivo.",
+        "VERSION_UNPARSABLE": "La versione del firmware non è nel formato usato dal database delle vulnerabilità.",
+        "SERVICE_UNCONFIRMED": "Il servizio non è stato identificato con certezza.",
+        "VERSION_NOT_RELIABLE": "La versione è dichiarata da un'intestazione facilmente modificabile o generica.",
+        "VERSION_INCOMPLETE": "Il banner del servizio riporta una versione incompleta o non numerica: non è confrontabile.",
+        "SERVICE_DISTRO_BUILD": "Il banner indica una versione di distribuzione o del produttore (es. Ubuntu, Debian): le correzioni possono essere già applicate senza cambiare il numero di versione. Verifica gli aggiornamenti del sistema.",
+        "SERVICE_BANNER_ONLY": "La versione è letta solo dal banner del servizio: non è possibile sapere se le correzioni di sicurezza sono già state applicate. Verifica gli aggiornamenti del dispositivo.",
+        "PRODUCT_ONLY": "Si conosce il prodotto ma non la versione.",
+        "PLATFORM_UNKNOWN": "La vulnerabilità riguarda solo alcuni modelli o sistemi: non è stato possibile verificare quello del dispositivo.",
+        "DISPUTED": "Il produttore contesta questa vulnerabilità."
+      }
+    },
+    "priority": {
+      "label": "Priorità",
+      "P1": "Urgente",
+      "P2": "Alta",
+      "P3": "Media",
+      "P4": "Bassa",
+      "indicative": "indicativa",
+      "score": "Priorità {{level}} ({{score}}/100)",
+      "explanation": "Calcolata da gravità (CVSS), sfruttamento attivo (KEV) e probabilità di sfruttamento (EPSS). Serve a decidere da cosa iniziare: non cambia il punteggio di sicurezza.",
+      "cvssMissing": "CVSS non disponibile: usato un valore medio.",
+      "epssMissing": "EPSS non disponibile."
+    },
+    "remediation": {
+      "title": "Come rimediare",
+      "UPDATE_FIRMWARE": "Aggiorna il firmware o il software alla versione {{fixedVersion}} o successiva.",
+      "UPDATE_FIRMWARE_AFTER": "Aggiorna il firmware o il software a una versione successiva alla {{fixedVersion}}.",
+      "DISABLE_SERVICE": "Non è nota una versione corretta: se non usi il servizio sulla porta {{port}}, disattivalo; altrimenti limita chi può raggiungerlo e controlla gli aggiornamenti del produttore.",
+      "ISOLATE_DEVICE": "La vulnerabilità è sfruttata attivamente e non è nota una correzione: isola il dispositivo su una rete separata (ospiti o IoT) e valuta la sostituzione se il produttore non rilascia aggiornamenti.",
+      "CHECK_VENDOR": "Controlla sul sito del produttore se esiste un aggiornamento per questo modello e installalo.",
+      "vendorLink": "Pagina di supporto di {{vendor}}",
+      "noVendorLink": "Il produttore non è nel nostro elenco: cerca gli aggiornamenti sul suo sito ufficiale."
+    },
+    "cwe": {
+      "title": "Tipo di debolezza",
+      "other": "Debolezza di sicurezza non classificata in modo specifico: leggi la descrizione della vulnerabilità.",
+      "CWE-20": "Il dispositivo non controlla bene i dati che riceve: dati costruiti ad arte possono causare comportamenti imprevisti.",
+      "CWE-22": "Un attaccante può leggere o scrivere file fuori dalle cartelle previste (path traversal).",
+      "CWE-77": "Un attaccante può far eseguire comandi al dispositivo inserendoli nei dati inviati (command injection).",
+      "CWE-78": "Un attaccante può far eseguire comandi del sistema operativo al dispositivo (OS command injection).",
+      "CWE-79": "Una pagina web del dispositivo può eseguire codice malevolo nel browser di chi la apre (cross-site scripting).",
+      "CWE-89": "Un attaccante può leggere o modificare il database del dispositivo (SQL injection).",
+      "CWE-94": "Un attaccante può far eseguire codice arbitrario al dispositivo (code injection).",
+      "CWE-119": "Un errore nella gestione della memoria può bloccare il dispositivo o permettere di eseguire codice.",
+      "CWE-120": "Un dato troppo lungo può sovrascrivere la memoria (buffer overflow): blocco del dispositivo o esecuzione di codice.",
+      "CWE-121": "Un dato troppo lungo può sovrascrivere la memoria (stack overflow): blocco del dispositivo o esecuzione di codice.",
+      "CWE-125": "Il dispositivo può leggere memoria fuori dai limiti: blocchi o fuga di informazioni.",
+      "CWE-190": "Un calcolo numerico può andare fuori scala e causare errori di memoria.",
+      "CWE-200": "Il dispositivo può rivelare informazioni riservate a chi non dovrebbe vederle.",
+      "CWE-269": "Un utente può ottenere privilegi più alti di quelli previsti.",
+      "CWE-284": "Il controllo degli accessi è insufficiente: funzioni o dati protetti sono raggiungibili.",
+      "CWE-287": "L'autenticazione può essere aggirata: si accede senza credenziali valide.",
+      "CWE-295": "I certificati non sono verificati correttamente: le comunicazioni possono essere intercettate.",
+      "CWE-306": "Una funzione importante non richiede alcuna autenticazione.",
+      "CWE-311": "Dati sensibili non sono cifrati.",
+      "CWE-319": "Dati sensibili viaggiano in chiaro sulla rete.",
+      "CWE-327": "È usato un algoritmo crittografico debole o superato.",
+      "CWE-352": "Un sito esterno può far eseguire azioni al dispositivo all'insaputa dell'utente collegato (CSRF).",
+      "CWE-400": "Il dispositivo può essere sovraccaricato fino a smettere di funzionare.",
+      "CWE-416": "Un errore di memoria (use after free) può bloccare il dispositivo o permettere di eseguire codice.",
+      "CWE-434": "È possibile caricare file pericolosi sul dispositivo.",
+      "CWE-476": "Un errore (puntatore nullo) può bloccare il dispositivo.",
+      "CWE-502": "Dati costruiti ad arte possono far eseguire codice durante la loro lettura (deserializzazione).",
+      "CWE-601": "Un link può reindirizzare verso siti malevoli (open redirect).",
+      "CWE-611": "Documenti XML costruiti ad arte possono leggere file o contattare altri sistemi (XXE).",
+      "CWE-787": "Il dispositivo può scrivere memoria fuori dai limiti: blocco o esecuzione di codice.",
+      "CWE-798": "Il dispositivo contiene credenziali fisse nel firmware che non si possono cambiare.",
+      "CWE-862": "Manca un controllo dei permessi: un utente può fare azioni non consentite.",
+      "CWE-918": "Il dispositivo può essere usato per contattare altri sistemi della rete (SSRF)."
+    },
+    "exclusion": {
+      "title": "Esclusioni",
+      "action": "Escludi questa CVE",
+      "reinstate": "Riattiva",
+      "reason": "Motivo",
+      "note": "Nota (obbligatoria)",
+      "noteHelp": "Spiega perché: viene registrata con il tuo nome e la data.",
+      "reinstateNote": "Perché la riattivi? (obbligatoria)",
+      "save": "Escludi",
+      "confirmReinstate": "Riattiva la CVE",
+      "excludedTitle": "CVE escluse",
+      "excludedNote": "Escluse per un singolo dispositivo: non contano nel punteggio. Se la versione del firmware o del servizio cambia, l'esclusione si annulla da sola.",
+      "excludedBadge": "Esclusa",
+      "excludedOn": "Esclusa il {{date}}",
+      "history": "Storico",
+      "historyEmpty": "Nessuna esclusione registrata.",
+      "active": "Attiva",
+      "revokedUser": "Riattivata dall'utente",
+      "revokedVersion": "Annullata: versione cambiata da {{old}} a {{new}}",
+      "findingExcluded": "Lo stato di questo problema dipende dall'esclusione della sua CVE: riattiva la CVE per cambiarlo.",
+      "none": "Nessuna CVE esclusa.",
+      "reasons": {
+        "FALSE_POSITIVE": "Falso positivo",
+        "VENDOR_PATCHED": "Corretta dal produttore (backport)",
+        "NOT_APPLICABLE": "Non applicabile alla configurazione",
+        "MITIGATED": "Mitigata in altro modo",
+        "ACCEPTED_RISK": "Rischio accettato"
+      }
     },
     "triage": {
       "title": "Gestisci",
@@ -1075,6 +1202,16 @@
         "title": "Vulnerabilità note per {{product}} (versione non determinata)",
         "description": "Per questo prodotto esistono {{cves}} vulnerabilità note, ma la versione non è nota: non è possibile sapere se il dispositivo è interessato.",
         "recommendation": "Verifica la versione installata nelle impostazioni del dispositivo e aggiornala se necessario."
+      },
+      "cve-device-firmware": {
+        "title": "{{cve}} nel firmware di {{product}} {{version}}",
+        "description": "Il modello e la versione del firmware del dispositivo rientrano in una vulnerabilità nota.",
+        "recommendation": "Aggiorna il firmware del dispositivo all'ultima versione del produttore; se non esistono aggiornamenti, isola il dispositivo su una rete separata."
+      },
+      "cve-device-product-only": {
+        "title": "Vulnerabilità note per {{product}} (firmware non verificato)",
+        "description": "Per questo modello esistono {{cves}} vulnerabilità note, ma non è possibile sapere se riguardano il dispositivo: modello o versione del firmware non sono verificati.",
+        "recommendation": "Controlla la versione del firmware nelle impostazioni del dispositivo, confermala nella sua scheda e aggiornala se necessario."
       }
     }
   },
@@ -1140,7 +1277,15 @@
     "INVALID_FILTER": "Filtro non valido.",
     "REASON_REQUIRED": "Indica una motivazione.",
     "INVALID_REASON": "La motivazione è troppo lunga (massimo 500 caratteri).",
-    "FINDING_RESOLVED": "Il problema è già risolto: si riaprirà da solo se una scansione lo rileva di nuovo."
+    "FINDING_RESOLVED": "Il problema è già risolto: si riaprirà da solo se una scansione lo rileva di nuovo.",
+    "MESSAGE_NOT_SUPPORTED": "Questo dispositivo non può ricevere messaggi.",
+    "MESSAGES_DISABLED_ON_AGENT": "I messaggi sono disattivati sull'agent: abilitali con \"shsc-agent messages enable\".",
+    "CONFIRMATION_REQUIRED": "Conferma esplicitamente l'invio.",
+    "INVALID_MESSAGE": "Messaggio da 1 a 500 caratteri e titolo fino a 60, senza caratteri di controllo.",
+    "PREVIEW_CHANGED": "Destinatari o testo cambiati dopo l'anteprima: rifai l'anteprima.",
+    "NO_RECIPIENTS": "Nessun dispositivo può mostrare messaggi.",
+    "TOO_MANY_RECIPIENTS": "Al massimo 50 dispositivi per invio.",
+    "MESSAGE_RATE_LIMIT": "Troppi messaggi nell'ultima ora per questa casa (massimo 60)."
   },
   "people": {
     "person": "Persona",
@@ -1168,5 +1313,140 @@
       "FIREWALL": "dal firewall"
     },
     "privacyNote": "Le associazioni automatiche sono solo probabili: confermale o toglile. Una associazione tolta non viene riproposta. Non vengono salvati posizione, orari di presenza o traffico. Prima di usarle su dipendenti o altre persone, informale (GDPR) e, sul lavoro, verifica le regole sul controllo a distanza dei lavoratori."
+  },
+  "control": {
+    "column": "Interazione",
+    "title": "Interazione con il dispositivo",
+    "read": "Lettura informazioni",
+    "command": "Comandi",
+    "message": "Messaggi sul dispositivo",
+    "short": {
+      "read": "Lettura",
+      "command": "Comandi",
+      "message": "Messaggi"
+    },
+    "status": {
+      "SUPPORTED": "Supportato",
+      "DISABLED": "Disattivato",
+      "NOT_SUPPORTED": "Non supportato"
+    },
+    "channel": {
+      "HOME_ASSISTANT": "Home Assistant",
+      "UPNP": "UPnP",
+      "SNMP": "SNMP",
+      "MDNS": "mDNS",
+      "NETBIOS": "NetBIOS",
+      "TR064": "TR-064"
+    },
+    "readNone": "Nessun protocollo ha fornito informazioni su questo dispositivo.",
+    "commandVia": "Tramite Home Assistant: {{domains}}.",
+    "messageVia": "Tramite Home Assistant, servizio {{service}}.",
+    "reason": {
+      "EXECUTION_NOT_ENABLED": "Comandi rilevati; l'esecuzione arriverà in una prossima parte della M25.",
+      "NO_HOME_ASSISTANT": "Nessun Home Assistant collegato all'agent: SHSC non ha un canale verso il dispositivo.",
+      "NOT_IN_HOME_ASSISTANT": "Il dispositivo non risulta in Home Assistant.",
+      "NO_CONTROLLABLE_ENTITIES": "In Home Assistant il dispositivo ha solo sensori, nessuna entità comandabile.",
+      "NO_NOTIFY_SERVICE": "La sua integrazione in Home Assistant non offre un servizio di notifica.",
+      "MESSAGES_DISABLED_ON_AGENT": "Il dispositivo può ricevere messaggi, ma l'invio è disattivato sull'agent (sola lettura predefinita).",
+      "LINK_NOT_VERIFIED": "Collegato a Home Assistant solo per nome: l'associazione non è verificabile, quindi SHSC non dichiara né messaggi né comandi.",
+      "AMBIGUOUS_LINK": "In Home Assistant corrisponde a più dispositivi (o il suo servizio a più dispositivi): SHSC non sceglie a caso.",
+      "LINK_PROBABLE": "Collegato solo per indirizzo IP: resta probabile anche dopo più scansioni; diventa verificato solo se lo confermi tu o se Home Assistant conosce il MAC del dispositivo.",
+      "LINK_SUSPENDED": "Collegamento sospeso: vedi il motivo nel riquadro del collegamento.",
+      "NOTIFY_NOT_ATTRIBUTED": "Home Assistant non lega in modo verificabile il servizio di notifica a questo dispositivo: non viene usato."
+    },
+    "cannotShow": "Questo dispositivo non può ricevere messaggi da SHSC. Alternative:",
+    "alternative": {
+      "OWNER_NOTIFICATION": "Ricevi tu l'avviso: le notifiche al proprietario (e-mail e app) sono nella pagina Avvisi.",
+      "HOME_ASSISTANT_TV": "Oggi SHSC invia solo tramite l'app Home Assistant Companion: le notifiche delle integrazioni TV (LG webOS, Android TV) non sono associabili in modo verificabile al dispositivo.",
+      "HOME_ASSISTANT_COMPANION": "Installa sul dispositivo l'app Home Assistant Companion: crea il servizio notify.mobile_app_….",
+      "HOME_ASSISTANT_TTS": "Usa da Home Assistant la sintesi vocale (TTS) sull'altoparlante.",
+      "ENABLE_ON_AGENT": "Abilita i messaggi sul PC dell'agent: shsc-agent messages enable, poi riavvia l'agent.",
+      "ADD_TO_HOME_ASSISTANT": "Aggiungi il dispositivo a Home Assistant."
+    },
+    "messageTitle": "Titolo (facoltativo)",
+    "messageText": "Messaggio",
+    "confirmOne": "Confermo l'invio di questo messaggio a {{device}}",
+    "send": "Invia al dispositivo",
+    "queued": "Messaggio per {{device}} in coda: l'agent lo consegna a Home Assistant. L'esito è nello storico.",
+    "ownerNotificationsNote": "I messaggi ai dispositivi sono separati dalle notifiche al proprietario (avvisi, e-mail, push).",
+    "homeTitle": "Messaggi ai dispositivi",
+    "homeDescription": "Avviso a tutti i dispositivi che possono mostrarlo, con anteprima dei destinatari e conferma. Il testo resta nello storico della casa; l'audit registra solo l'invio.",
+    "preview": "Anteprima destinatari",
+    "previewTitle": "Anteprima",
+    "recipients": "Riceveranno il messaggio {{count}} dispositivi",
+    "excluded": "Esclusi {{count}} dispositivi (motivo)",
+    "confirmAll": "Confermo l'invio a {{count}} dispositivi",
+    "sendAll": "Invia a {{count}} dispositivi",
+    "noRecipients": "Nessun dispositivo della casa può mostrare messaggi.",
+    "history": "Storico",
+    "refresh": "Aggiorna",
+    "when": "Quando",
+    "device": "Dispositivo",
+    "outcome": "Esito",
+    "broadcast": "a tutti",
+    "noHistory": "Nessun messaggio inviato.",
+    "messageStatus": {
+      "QUEUED": "In coda",
+      "DISPATCHED": "Preso dall'agent",
+      "SENT": "Accettato da Home Assistant",
+      "FAILED": "Non consegnato",
+      "EXPIRED": "Scaduto (agent non raggiungibile)"
+    },
+    "error": {
+      "HA_NOT_CONFIGURED": "Home Assistant non configurato sull'agent",
+      "HA_OUT_OF_SCOPE": "Home Assistant fuori dalle reti autorizzate",
+      "HA_UNREACHABLE": "Home Assistant non raggiungibile",
+      "HA_AUTH_FAILED": "token di Home Assistant rifiutato",
+      "HA_INVALID_RESPONSE": "risposta non valida di Home Assistant",
+      "HA_REJECTED": "Home Assistant ha rifiutato il messaggio",
+      "NOTIFY_SERVICE_MISSING": "servizio di notifica non più presente",
+      "MESSAGES_DISABLED_ON_AGENT": "messaggi disattivati sull'agent",
+      "UNSUPPORTED_CHANNEL": "canale non supportato da questo agent",
+      "INVALID_MESSAGE": "testo non valido",
+      "LINK_CHANGED": "collegamento cambiato prima dell'invio: non inviato",
+      "TARGET_CHANGED": "destinatario cambiato prima dell'invio: non inviato",
+      "DEVICE_REMOVED": "dispositivo rimosso: non inviato",
+      "NOTIFY_TARGET_MISMATCH": "l'agent non ha ritrovato il destinatario sul dispositivo: non inviato"
+    },
+    "link": {
+      "title": "Collegamento con Home Assistant",
+      "none": "Nessun collegamento: SHSC collega da solo per MAC o per indirizzo IP quando una scansione lo dimostra.",
+      "status": {
+        "VERIFIED": "Verificato",
+        "PROBABLE": "Probabile",
+        "UNVERIFIED": "Non verificato",
+        "SUSPENDED": "Sospeso",
+        "REVOKED": "Revocato"
+      },
+      "kind": {
+        "MAC": "per MAC",
+        "IP": "per indirizzo IP",
+        "NAME": "solo per nome",
+        "USER": "scelto dall'utente"
+      },
+      "source": {
+        "AUTOMATIC": "automatico",
+        "USER": "dall'utente"
+      },
+      "reason": {
+        "IP_CHANGED": "L'indirizzo IP è cambiato: torna probabile alla prossima scansione coerente; verificato solo con la tua conferma o con il MAC.",
+        "IP_ONLY": "Collegato solo per indirizzo IP: per la verifica serve la tua conferma o il MAC.",
+        "REASSIGNED": "Il dispositivo di Home Assistant ora corrisponde a un altro dispositivo (indirizzo riassegnato, es. DHCP).",
+        "CONTRADICTED": "Una scansione collega il dispositivo a un altro dispositivo di Home Assistant.",
+        "AMBIGUOUS": "Corrispondenza con più dispositivi: SHSC non sceglie.",
+        "MAC_NOT_SEEN": "Il MAC non corrisponde più.",
+        "NAME_CHANGED": "Il nome non corrisponde più.",
+        "SUPERSEDED": "Sostituito da un collegamento scelto dall'utente.",
+        "REVOKED_BY_USER": "Revocato dall'utente: SHSC non lo ricrea da solo."
+      },
+      "updated": "Aggiornato",
+      "verified": "verificato",
+      "confirmChange": "Confermo la modifica del collegamento",
+      "confirm": "Conferma collegamento",
+      "revoke": "Revoca",
+      "correct": "Correggi…",
+      "choose": "Dispositivo di Home Assistant",
+      "save": "Collega a questo"
+    }
   }
 }

@@ -173,15 +173,18 @@ class SecurityAnalysisTest extends IntegrationTest {
         JsonNode list = findings(r);
         JsonNode kevCve = find(list, "cve.version-match", 22, "CVE-2099-1001");
         assertThat(kevCve).as(list.toString()).isNotNull();
-        assertThat(kevCve.get("type").asString()).isEqualTo("CONFIRMED_VULNERABILITY"); // banner version, exact
+        // ADR-090: a banner version is never enough to confirm (backported fixes)
+        assertThat(kevCve.get("type").asString()).isEqualTo("VULNERABILITY_TO_VERIFY");
+        assertThat(kevCve.get("params").get("verificationReason").asString()).isEqualTo("SERVICE_BANNER_ONLY");
+        assertThat(kevCve.get("confidence").asString()).isEqualTo("MEDIUM");
         assertThat(kevCve.get("severity").asString()).isEqualTo("CRITICAL"); // HIGH raised: known exploited
         assertThat(kevCve.get("titleKey").asString()).isEqualTo("findings.rule.cve-version-match.title");
         assertThat(kevCve.get("device").get("ip").asString()).isEqualTo(IP);
         JsonNode platform = find(list, "cve.version-match", 22, "CVE-2099-1002");
-        assertThat(platform.get("type").asString()).isEqualTo("POTENTIAL_RISK"); // needs another component
+        assertThat(platform.get("type").asString()).isEqualTo("VULNERABILITY_TO_VERIFY"); // needs another component (M21)
         assertThat(platform.get("confidence").asString()).isEqualTo("LOW");
         JsonNode range = find(list, "cve.version-match", 80, "CVE-2099-1003");
-        assertThat(range.get("type").asString()).isEqualTo("POTENTIAL_RISK"); // HTTP Server header
+        assertThat(range.get("type").asString()).isEqualTo("VULNERABILITY_TO_VERIFY"); // HTTP Server header (M21)
         assertThat(find(list, "http.login-cleartext", 80, null)).isNotNull();
         assertThat(find(list, "telnet.open", 23, null)).isNotNull();
         assertThat(find(list, "telnet.open", 2323, null)).isNotNull();

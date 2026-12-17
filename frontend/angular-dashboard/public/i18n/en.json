@@ -654,6 +654,7 @@
     "noScore": "No score: run a Quick or Standard scan.",
     "notComputed": "The last scan (Discovery only) did not update the score.",
     "noFindings": "No open findings",
+    "toVerify": "{{count}} CVEs to verify (not counted)",
     "devices": "{{count}} devices",
     "lastScan": "Last scan",
     "neverScanned": "Never scanned",
@@ -661,7 +662,8 @@
   },
   "vulnerabilities": {
     "title": "Known vulnerabilities (CVE)",
-    "description": "The CVEs the security analysis matched to the devices of the home, actively exploited ones (KEV) first, then by CVSS score.",
+    "description": "The CVEs the security analysis matched to the devices of the home: confirmed ones first, by priority (CVSS, KEV, EPSS), then those to verify and the excluded ones.",
+    "source": "Origin",
     "none": "No known vulnerability matched to the devices.",
     "kevOnly": "Actively exploited only (KEV)",
     "count": "{{shown}} of {{total}}",
@@ -672,7 +674,7 @@
   },
   "networkMap": {
     "title": "Network map",
-    "description": "The devices of each authorized network around the router, colored by the points they take off the last score. Select a device for its details.",
+    "description": "The devices of one authorized network at a time (first the one of the last scan) around the router, colored by the points they take off the last score. Select a device for its details.",
     "noDevices": "No devices: run a scan.",
     "noRisk": "No score computed: risk colors are not available.",
     "legend": {
@@ -692,7 +694,9 @@
     "tableTitle": "Device list",
     "device": "Device",
     "network": "Network",
-    "logicalNote": "Logical map: the links show the network a device belongs to, not the real cabling or Wi-Fi, which cannot be observed from the local network."
+    "logicalNote": "Logical map: the links show the network a device belongs to, not the real cabling or Wi-Fi, which cannot be observed from the local network.",
+    "otherNetworks": "Outside the authorized networks",
+    "notSeenInLastScan": "{{count}} devices of this network were not seen by the last scan that covered it: they stay on the map with their last data."
   },
   "alerts": {
     "title": "Alerts",
@@ -722,7 +726,8 @@
       "SCORE_DROPPED": "Security score drop",
       "NEW_DEVICE": "New device on the network",
       "SCAN_FAILED": "Scan failed",
-      "AGENT_OFFLINE": "Agent unreachable"
+      "AGENT_OFFLINE": "Agent unreachable",
+      "KEV_TO_VERIFY": "Actively exploited vulnerability, to verify (services)"
     },
     "text": {
       "NEW_FINDING": "New issue: {{title}}",
@@ -731,7 +736,9 @@
       "NEW_DEVICE": "New device on the network: {{name}}",
       "NEW_DEVICES": "{{count}} new devices on the network",
       "SCAN_FAILED": "Scan failed ({{reason}})",
-      "AGENT_OFFLINE": "Agent \"{{name}}\" unreachable for more than 15 minutes"
+      "AGENT_OFFLINE": "Agent \"{{name}}\" unreachable for more than 15 minutes",
+      "KEV_TO_VERIFY": "Actively exploited vulnerability, to verify: {{title}}",
+      "KEV_TO_VERIFY_NOTE": "Not confirmed: the version is read from the service banner and the distribution or vendor may already have fixed it. Check it and, if it is fixed, exclude the CVE."
     },
     "preferences": {
       "title": "Notification preferences",
@@ -936,7 +943,7 @@
     "whatToDo": "What to do",
     "evidence": "Evidence",
     "cves": "Known vulnerabilities (CVE)",
-    "cveNote": "Matched to the product and version declared by the service, not verified. Descriptions from the NVD.",
+    "cveNote": "Matched to the product and version declared by the service or to the model and firmware of the device. Descriptions from the NVD.",
     "moreCves": "{{count}} more CVEs not shown.",
     "kev": "Actively exploited",
     "epss": "Exploitation probability (EPSS): {{value}}",
@@ -968,7 +975,7 @@
     "type": {
       "CONFIRMED_VULNERABILITY": {
         "label": "Confirmed vulnerability",
-        "explanation": "The version was read from the protocol itself and exactly matches a known vulnerability."
+        "explanation": "Product and version are verified (read from the protocol or from the confirmed firmware of the device) and fall within a known vulnerability."
       },
       "POTENTIAL_RISK": {
         "label": "Potential risk",
@@ -981,12 +988,132 @@
       "UNVERIFIED_INFORMATION": {
         "label": "Information to check",
         "explanation": "Useful information to check, not necessarily a problem."
+      },
+      "VULNERABILITY_TO_VERIFY": {
+        "label": "Vulnerability to verify",
+        "explanation": "A known vulnerability may affect the device, but its product or version is not verified. It is shown apart and does not lower the score until it is confirmed."
       }
     },
     "match": {
       "EXACT_VERSION": "exact version",
       "VERSION_RANGE": "version range",
       "PRODUCT_ONLY": "product only (unknown version)"
+    },
+    "source": {
+      "SERVICE": "Network service (version declared by the protocol)",
+      "DEVICE": "Device firmware and model"
+    },
+    "verification": {
+      "CONFIRMED": "Confirmed",
+      "TO_VERIFY": "To verify",
+      "toVerifyTitle": "Vulnerabilities to verify",
+      "toVerifyNote": "Possible vulnerabilities that are not confirmed: the product or version is not verified. They do not lower the score. To confirm or exclude them, check the model and firmware on the device page.",
+      "confirmedTitle": "Confirmed vulnerabilities",
+      "reason": {
+        "CPE_CONFLICT": "The sources report different models for this device.",
+        "CPE_PROBABLE": "The model (CPE) is probable but not verified: confirm it on the device page.",
+        "CPE_ALIAS": "The model matches an alternative name: confirm the vendor's exact CPE.",
+        "FIRMWARE_UNKNOWN": "The firmware version is unknown.",
+        "FIRMWARE_CONFLICT": "The sources report different firmware versions.",
+        "FIRMWARE_PROBABLE": "The firmware version is probable but not verified: confirm it on the device page.",
+        "VERSION_UNPARSABLE": "The firmware version is not in the format the vulnerability database uses.",
+        "SERVICE_UNCONFIRMED": "The service was not identified with certainty.",
+        "VERSION_NOT_RELIABLE": "The version comes from a header that is easy to change or generic.",
+        "VERSION_INCOMPLETE": "The service banner reports an incomplete or non-numeric version: it cannot be compared.",
+        "SERVICE_DISTRO_BUILD": "The banner shows a distribution or vendor build (e.g. Ubuntu, Debian): fixes may already be applied without changing the version number. Check the system updates.",
+        "SERVICE_BANNER_ONLY": "The version is read only from the service banner: it is not possible to know whether the security fixes are already applied. Check the device updates.",
+        "PRODUCT_ONLY": "The product is known but not its version.",
+        "PLATFORM_UNKNOWN": "The vulnerability only affects some models or systems: the device's one could not be checked.",
+        "DISPUTED": "The vendor disputes this vulnerability."
+      }
+    },
+    "priority": {
+      "label": "Priority",
+      "P1": "Urgent",
+      "P2": "High",
+      "P3": "Medium",
+      "P4": "Low",
+      "indicative": "indicative",
+      "score": "Priority {{level}} ({{score}}/100)",
+      "explanation": "Computed from severity (CVSS), active exploitation (KEV) and exploitation probability (EPSS). It tells what to fix first: it does not change the security score.",
+      "cvssMissing": "CVSS not available: an average value is used.",
+      "epssMissing": "EPSS not available."
+    },
+    "remediation": {
+      "title": "How to fix it",
+      "UPDATE_FIRMWARE": "Update the firmware or software to version {{fixedVersion}} or later.",
+      "UPDATE_FIRMWARE_AFTER": "Update the firmware or software to a version later than {{fixedVersion}}.",
+      "DISABLE_SERVICE": "No fixed version is known: if you do not use the service on port {{port}}, turn it off; otherwise limit who can reach it and watch for vendor updates.",
+      "ISOLATE_DEVICE": "The vulnerability is actively exploited and no fix is known: move the device to a separate network (guest or IoT) and consider replacing it if the vendor releases no update.",
+      "CHECK_VENDOR": "Check the vendor's website for an update for this model and install it.",
+      "vendorLink": "{{vendor}} support page",
+      "noVendorLink": "The vendor is not in our list: look for updates on its official website."
+    },
+    "cwe": {
+      "title": "Kind of weakness",
+      "other": "Security weakness without a specific classification: read the vulnerability description.",
+      "CWE-20": "The device does not properly check the data it receives: crafted data can cause unexpected behaviour.",
+      "CWE-22": "An attacker can read or write files outside the intended folders (path traversal).",
+      "CWE-77": "An attacker can make the device run commands placed in the data it sends (command injection).",
+      "CWE-78": "An attacker can make the device run operating system commands (OS command injection).",
+      "CWE-79": "A web page of the device can run malicious code in the browser of whoever opens it (cross-site scripting).",
+      "CWE-89": "An attacker can read or change the device's database (SQL injection).",
+      "CWE-94": "An attacker can make the device run arbitrary code (code injection).",
+      "CWE-119": "A memory handling error can crash the device or allow running code.",
+      "CWE-120": "Overly long data can overwrite memory (buffer overflow): crash or code execution.",
+      "CWE-121": "Overly long data can overwrite memory (stack overflow): crash or code execution.",
+      "CWE-125": "The device can read memory out of bounds: crashes or information leaks.",
+      "CWE-190": "A numeric calculation can overflow and cause memory errors.",
+      "CWE-200": "The device can reveal confidential information to people who should not see it.",
+      "CWE-269": "A user can obtain higher privileges than intended.",
+      "CWE-284": "Access control is insufficient: protected functions or data can be reached.",
+      "CWE-287": "Authentication can be bypassed: access without valid credentials.",
+      "CWE-295": "Certificates are not properly validated: communications can be intercepted.",
+      "CWE-306": "An important function requires no authentication at all.",
+      "CWE-311": "Sensitive data is not encrypted.",
+      "CWE-319": "Sensitive data travels in clear text over the network.",
+      "CWE-327": "A weak or outdated cryptographic algorithm is used.",
+      "CWE-352": "An external site can make the device perform actions without the logged-in user knowing (CSRF).",
+      "CWE-400": "The device can be overloaded until it stops working.",
+      "CWE-416": "A memory error (use after free) can crash the device or allow running code.",
+      "CWE-434": "Dangerous files can be uploaded to the device.",
+      "CWE-476": "An error (null pointer) can crash the device.",
+      "CWE-502": "Crafted data can run code while it is read (deserialization).",
+      "CWE-601": "A link can redirect to malicious sites (open redirect).",
+      "CWE-611": "Crafted XML documents can read files or contact other systems (XXE).",
+      "CWE-787": "The device can write memory out of bounds: crash or code execution.",
+      "CWE-798": "The device contains fixed credentials in its firmware that cannot be changed.",
+      "CWE-862": "A permission check is missing: a user can perform actions that are not allowed.",
+      "CWE-918": "The device can be used to contact other systems of the network (SSRF)."
+    },
+    "exclusion": {
+      "title": "Exclusions",
+      "action": "Exclude this CVE",
+      "reinstate": "Reinstate",
+      "reason": "Reason",
+      "note": "Note (mandatory)",
+      "noteHelp": "Explain why: it is recorded with your name and the date.",
+      "reinstateNote": "Why do you reinstate it? (mandatory)",
+      "save": "Exclude",
+      "confirmReinstate": "Reinstate the CVE",
+      "excludedTitle": "Excluded CVEs",
+      "excludedNote": "Excluded for one device only: they do not count in the score. If the firmware or service version changes, the exclusion is cancelled automatically.",
+      "excludedBadge": "Excluded",
+      "excludedOn": "Excluded on {{date}}",
+      "history": "History",
+      "historyEmpty": "No exclusion recorded.",
+      "active": "Active",
+      "revokedUser": "Reinstated by the user",
+      "revokedVersion": "Cancelled: version changed from {{old}} to {{new}}",
+      "findingExcluded": "The status of this problem depends on the exclusion of its CVE: reinstate the CVE to change it.",
+      "none": "No excluded CVE.",
+      "reasons": {
+        "FALSE_POSITIVE": "False positive",
+        "VENDOR_PATCHED": "Fixed by the vendor (backport)",
+        "NOT_APPLICABLE": "Not applicable to the configuration",
+        "MITIGATED": "Mitigated in another way",
+        "ACCEPTED_RISK": "Accepted risk"
+      }
     },
     "triage": {
       "title": "Manage",
@@ -1075,6 +1202,16 @@
         "title": "Known vulnerabilities for {{product}} (version not determined)",
         "description": "There are {{cves}} known vulnerabilities for this product, but its version is unknown: it is not possible to tell whether the device is affected.",
         "recommendation": "Check the installed version in the device settings and update it if needed."
+      },
+      "cve-device-firmware": {
+        "title": "{{cve}} in the firmware of {{product}} {{version}}",
+        "description": "The model and firmware version of the device fall within a known vulnerability.",
+        "recommendation": "Update the device firmware to the vendor's latest version; if there are no updates, move the device to a separate network."
+      },
+      "cve-device-product-only": {
+        "title": "Known vulnerabilities for {{product}} (firmware not verified)",
+        "description": "There are {{cves}} known vulnerabilities for this model, but it is not possible to tell whether they affect the device: the model or the firmware version is not verified.",
+        "recommendation": "Check the firmware version in the device settings, confirm it on the device page and update it if needed."
       }
     }
   },
@@ -1140,7 +1277,15 @@
     "INVALID_FILTER": "Invalid filter.",
     "REASON_REQUIRED": "Please give a reason.",
     "INVALID_REASON": "The reason is too long (500 characters at most).",
-    "FINDING_RESOLVED": "The finding is already resolved: it reopens by itself if a scan detects it again."
+    "FINDING_RESOLVED": "The finding is already resolved: it reopens by itself if a scan detects it again.",
+    "MESSAGE_NOT_SUPPORTED": "This device cannot receive messages.",
+    "MESSAGES_DISABLED_ON_AGENT": "Messages are disabled on the agent: enable them with \"shsc-agent messages enable\".",
+    "CONFIRMATION_REQUIRED": "Confirm the sending explicitly.",
+    "INVALID_MESSAGE": "Message of 1 to 500 characters and title up to 60, without control characters.",
+    "PREVIEW_CHANGED": "Recipients or text changed after the preview: preview again.",
+    "NO_RECIPIENTS": "No device can show messages.",
+    "TOO_MANY_RECIPIENTS": "At most 50 devices per sending.",
+    "MESSAGE_RATE_LIMIT": "Too many messages in the last hour for this home (at most 60)."
   },
   "people": {
     "person": "Person",
@@ -1168,5 +1313,140 @@
       "FIREWALL": "from the firewall"
     },
     "privacyNote": "Automatic associations are only probable: confirm or remove them. A removed association is not proposed again. No location, presence times or traffic are stored. Before using them on employees or other people, inform them (GDPR) and, at work, check the rules on remote monitoring of workers."
+  },
+  "control": {
+    "column": "Interaction",
+    "title": "Interaction with the device",
+    "read": "Read information",
+    "command": "Commands",
+    "message": "Messages on the device",
+    "short": {
+      "read": "Read",
+      "command": "Commands",
+      "message": "Messages"
+    },
+    "status": {
+      "SUPPORTED": "Supported",
+      "DISABLED": "Disabled",
+      "NOT_SUPPORTED": "Not supported"
+    },
+    "channel": {
+      "HOME_ASSISTANT": "Home Assistant",
+      "UPNP": "UPnP",
+      "SNMP": "SNMP",
+      "MDNS": "mDNS",
+      "NETBIOS": "NetBIOS",
+      "TR064": "TR-064"
+    },
+    "readNone": "No protocol gave information about this device.",
+    "commandVia": "Through Home Assistant: {{domains}}.",
+    "messageVia": "Through Home Assistant, service {{service}}.",
+    "reason": {
+      "EXECUTION_NOT_ENABLED": "Commands detected; their execution comes in a later part of M25.",
+      "NO_HOME_ASSISTANT": "No Home Assistant connected to the agent: SHSC has no channel to the device.",
+      "NOT_IN_HOME_ASSISTANT": "The device is not in Home Assistant.",
+      "NO_CONTROLLABLE_ENTITIES": "In Home Assistant the device has only sensors, no controllable entity.",
+      "NO_NOTIFY_SERVICE": "Its Home Assistant integration offers no notify service.",
+      "MESSAGES_DISABLED_ON_AGENT": "The device can receive messages, but sending is disabled on the agent (read-only by default).",
+      "LINK_NOT_VERIFIED": "Linked to Home Assistant by name only: the link cannot be verified, so SHSC declares neither messages nor commands.",
+      "AMBIGUOUS_LINK": "In Home Assistant it matches several devices (or its service matches several devices): SHSC does not pick one at random.",
+      "LINK_PROBABLE": "Linked by IP address only: it stays probable after any number of scans; verified only when you confirm it or Home Assistant knows the MAC of the device.",
+      "LINK_SUSPENDED": "Link suspended: see the reason in the link box.",
+      "NOTIFY_NOT_ATTRIBUTED": "Home Assistant does not tie the notify service to this device in a verifiable way: it is not used."
+    },
+    "cannotShow": "This device cannot receive messages from SHSC. Alternatives:",
+    "alternative": {
+      "OWNER_NOTIFICATION": "Receive the alert yourself: notifications to the owner (e-mail and app) are in the Alerts page.",
+      "HOME_ASSISTANT_TV": "Today SHSC sends only through the Home Assistant Companion app: the notifications of TV integrations (LG webOS, Android TV) cannot be tied to the device in a verifiable way.",
+      "HOME_ASSISTANT_COMPANION": "Install the Home Assistant Companion app on the device: it creates the notify.mobile_app_… service.",
+      "HOME_ASSISTANT_TTS": "Use text-to-speech (TTS) from Home Assistant on the speaker.",
+      "ENABLE_ON_AGENT": "Enable the messages on the agent PC: shsc-agent messages enable, then restart the agent.",
+      "ADD_TO_HOME_ASSISTANT": "Add the device to Home Assistant."
+    },
+    "messageTitle": "Title (optional)",
+    "messageText": "Message",
+    "confirmOne": "I confirm sending this message to {{device}}",
+    "send": "Send to the device",
+    "queued": "Message for {{device}} queued: the agent delivers it to Home Assistant. The outcome is in the history.",
+    "ownerNotificationsNote": "Messages to the devices are separate from the notifications to the owner (alerts, e-mail, push).",
+    "homeTitle": "Messages to the devices",
+    "homeDescription": "Alert to all the devices that can show it, with a preview of the recipients and confirmation. The text stays in the history of the home; the audit records only the sending.",
+    "preview": "Preview recipients",
+    "previewTitle": "Preview",
+    "recipients": "{{count}} devices will receive the message",
+    "excluded": "{{count}} devices excluded (reason)",
+    "confirmAll": "I confirm sending to {{count}} devices",
+    "sendAll": "Send to {{count}} devices",
+    "noRecipients": "No device of the home can show messages.",
+    "history": "History",
+    "refresh": "Refresh",
+    "when": "When",
+    "device": "Device",
+    "outcome": "Outcome",
+    "broadcast": "to all",
+    "noHistory": "No message sent.",
+    "messageStatus": {
+      "QUEUED": "Queued",
+      "DISPATCHED": "Taken by the agent",
+      "SENT": "Accepted by Home Assistant",
+      "FAILED": "Not delivered",
+      "EXPIRED": "Expired (agent not reachable)"
+    },
+    "error": {
+      "HA_NOT_CONFIGURED": "Home Assistant not configured on the agent",
+      "HA_OUT_OF_SCOPE": "Home Assistant outside the authorized networks",
+      "HA_UNREACHABLE": "Home Assistant not reachable",
+      "HA_AUTH_FAILED": "Home Assistant token refused",
+      "HA_INVALID_RESPONSE": "invalid answer from Home Assistant",
+      "HA_REJECTED": "Home Assistant refused the message",
+      "NOTIFY_SERVICE_MISSING": "notify service no longer present",
+      "MESSAGES_DISABLED_ON_AGENT": "messages disabled on the agent",
+      "UNSUPPORTED_CHANNEL": "channel not supported by this agent",
+      "INVALID_MESSAGE": "invalid text",
+      "LINK_CHANGED": "link changed before sending: not sent",
+      "TARGET_CHANGED": "recipient changed before sending: not sent",
+      "DEVICE_REMOVED": "device removed: not sent",
+      "NOTIFY_TARGET_MISMATCH": "the agent did not find the recipient on the device: not sent"
+    },
+    "link": {
+      "title": "Link with Home Assistant",
+      "none": "No link: SHSC links by itself by MAC or by IP address when a scan proves it.",
+      "status": {
+        "VERIFIED": "Verified",
+        "PROBABLE": "Probable",
+        "UNVERIFIED": "Not verified",
+        "SUSPENDED": "Suspended",
+        "REVOKED": "Revoked"
+      },
+      "kind": {
+        "MAC": "by MAC",
+        "IP": "by IP address",
+        "NAME": "by name only",
+        "USER": "chosen by the user"
+      },
+      "source": {
+        "AUTOMATIC": "automatic",
+        "USER": "by the user"
+      },
+      "reason": {
+        "IP_CHANGED": "The IP address changed: probable again at the next consistent scan; verified only with your confirmation or the MAC.",
+        "IP_ONLY": "Linked by IP address only: verification needs your confirmation or the MAC.",
+        "REASSIGNED": "The Home Assistant device now matches another device (address reassigned, e.g. DHCP).",
+        "CONTRADICTED": "A scan links the device to another Home Assistant device.",
+        "AMBIGUOUS": "Matches several devices: SHSC does not choose.",
+        "MAC_NOT_SEEN": "The MAC no longer matches.",
+        "NAME_CHANGED": "The name no longer matches.",
+        "SUPERSEDED": "Replaced by a link chosen by the user.",
+        "REVOKED_BY_USER": "Revoked by the user: SHSC does not create it again by itself."
+      },
+      "updated": "Updated",
+      "verified": "verified",
+      "confirmChange": "I confirm the change of the link",
+      "confirm": "Confirm link",
+      "revoke": "Revoke",
+      "correct": "Correct…",
+      "choose": "Home Assistant device",
+      "save": "Link to this one"
+    }
   }
 }

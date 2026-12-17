@@ -162,6 +162,28 @@ class RiskEngineTest {
         assertThat(r.score()).isEqualTo(96);
     }
 
+    /** M21 (ADR-089): a CVE to verify is shown but never lowers the score, even critical and in KEV. */
+    @Test
+    void vulnerabilitiesToVerifyWeighNothing() {
+        FindingInput toVerify = finding(ROUTER, "cve.device-firmware", "CRITICAL", "VULNERABILITY_TO_VERIFY",
+                "MEDIUM", "OPEN", "CVE-2099-2001", true);
+        FindingInput group = finding(ROUTER, "cve.device-product-only", "MEDIUM", "VULNERABILITY_TO_VERIFY", "LOW",
+                "OPEN", null, false);
+        Result only = RiskEngine.evaluate(List.of(toVerify, group), DEVICES, FULL, true);
+        assertThat(only.score()).isEqualTo(100);
+        assertThat(only.deductions()).isEmpty();
+        assertThat(only.notScored()).isEqualTo(2);
+        // with other findings the score is exactly the one without the CVEs to verify (non-regression)
+        FindingInput telnet = telnet(ROUTER);
+        FindingInput confirmed = finding(LAPTOP, "cve.device-firmware", "HIGH", "CONFIRMED_VULNERABILITY", "HIGH",
+                "OPEN", "CVE-2099-2002", false);
+        Result without = RiskEngine.evaluate(List.of(telnet, confirmed), DEVICES, FULL, true);
+        Result with = RiskEngine.evaluate(List.of(telnet, confirmed, toVerify, group), DEVICES, FULL, true);
+        assertThat(with.score()).isEqualTo(without.score());
+        assertThat(with.totalDeduction()).isEqualTo(without.totalDeduction());
+        assertThat(RiskEngine.ENGINE_VERSION).isEqualTo("2026.11-2");
+    }
+
     @Test
     void riskLevelBoundaries() {
         assertThat(RiskEngine.level(100)).isEqualTo("LOW");

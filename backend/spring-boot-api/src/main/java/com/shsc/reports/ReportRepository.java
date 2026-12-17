@@ -37,6 +37,11 @@ public class ReportRepository {
     public record DeviceRow(String name, String ip, String category, String manufacturer) {
     }
 
+    /** Active exclusion of one CVE on one device (M21). */
+    public record ExclusionRow(String cveId, String deviceName, String deviceIp, String reason, String note,
+            Instant createdAt) {
+    }
+
     private static final String COLUMNS = """
             id, tenant_id, home_id, scan_id, locale, status, error_code, size_bytes, sha256, pages, generated_by,
             requested_at, generated_at""";
@@ -123,12 +128,27 @@ public class ReportRepository {
                     f.status, coalesce(d.hostname, host(d.current_ip)) AS device_name, host(d.current_ip) AS device_ip
                 FROM findings f JOIN devices d ON d.id = f.device_id
                 WHERE f.home_id = :home AND f.status IN ('OPEN', 'ACKNOWLEDGED', 'ACCEPTED_RISK')
+                  AND f.exclusion_id IS NULL
                 ORDER BY CASE f.severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2
                     WHEN 'LOW' THEN 3 ELSE 4 END, d.current_ip, f.rule_id, f.id""")
                 .param("home", homeId)
                 .query((rs, n) -> new FindingRow(rs.getString("title_key"), rs.getString("recommendation_key"),
                         rs.getString("params"), rs.getString("severity"), rs.getString("finding_type"),
                         rs.getString("status"), rs.getString("device_name"), rs.getString("device_ip"))).list();
+    }
+
+    /** Active CVE exclusions of the home (M21), by device and CVE. */
+    public List<ExclusionRow> exclusions(UUID homeId) {
+        return jdbc.sql("""
+                SELECT x.cve_id, coalesce(d.hostname, host(d.current_ip)) AS device_name,
+                    host(d.current_ip) AS device_ip, x.reason, x.note, x.created_at
+                FROM vulnerability_exclusions x JOIN devices d ON d.id = x.device_id
+                WHERE x.home_id = :home AND x.revoked_at IS NULL
+                ORDER BY d.current_ip, x.cve_id LIMIT 200""")
+                .param("home", homeId)
+                .query((rs, n) -> new ExclusionRow(rs.getString("cve_id"), rs.getString("device_name"),
+                        rs.getString("device_ip"), rs.getString("reason"), rs.getString("note"),
+                        com.shsc.shared.persistence.Sql.instant(rs, "created_at"))).list();
     }
 
     public List<DeviceRow> devices(UUID homeId) {
